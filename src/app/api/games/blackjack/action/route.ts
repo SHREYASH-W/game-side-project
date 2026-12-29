@@ -11,7 +11,6 @@ import {
   double,
   split,
   settle,
-  dealerPlayWithConfig,
   type BlackjackState,
 } from '@/lib/games/blackjack';
 import { finishSession } from '@/lib/games/session';
@@ -107,12 +106,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If game is now done, run dealer and settle
+    // If game is now done, settle (dealer was already played inside advanceHand)
     if (gameState.phase === 'done') {
-      const finalState = dealerPlayWithConfig(gameState, bjConfig);
-      gameState = finalState;
-
-      const settlement = settle(finalState, bjConfig);
+      const settlement = settle(gameState, bjConfig);
 
       // Pay out winning hands
       let finalBalance = 0;
@@ -144,7 +140,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         phase: 'done',
-        playerHands: finalState.playerHands.map((h, i) => ({
+        playerHands: gameState.playerHands.map((h, i) => ({
           cards: h.cards,
           bet: h.bet,
           doubled: h.doubled,
@@ -152,8 +148,8 @@ export async function POST(request: NextRequest) {
           outcome: settlement.hands[i]?.outcome,
           payout: settlement.hands[i]?.payout ?? 0,
         })),
-        dealerHand: finalState.dealerHand,
-        dealerValue: handValue(finalState.dealerHand),
+        dealerHand: gameState.dealerHand,
+        dealerValue: handValue(gameState.dealerHand),
         settlement: settlement.hands,
         totalPayout: settlement.totalPayout,
         newBalance: finalBalance,

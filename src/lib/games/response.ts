@@ -54,7 +54,7 @@ export function mapGameError(err: unknown): NextResponse {
   }
 
   if (err instanceof InsufficientFundsError) {
-    return NextResponse.json({ error: 'insufficient_funds', message: err.message }, { status: 402 });
+    return NextResponse.json({ error: 'insufficient_funds', message: err.message }, { status: 400 });
   }
 
   if (err instanceof InvalidStateError) {
@@ -63,7 +63,7 @@ export function mapGameError(err: unknown): NextResponse {
 
   if (err instanceof CreditError) {
     if (err.code === 'INSUFFICIENT_FUNDS') {
-      return NextResponse.json({ error: 'insufficient_funds', message: err.message }, { status: 402 });
+      return NextResponse.json({ error: 'insufficient_funds', message: err.message }, { status: 400 });
     }
     if (err.code === 'DUPLICATE_IDEMPOTENCY_KEY') {
       return NextResponse.json({ error: 'duplicate_request', message: err.message }, { status: 409 });
