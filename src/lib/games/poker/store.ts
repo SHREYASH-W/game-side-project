@@ -1,6 +1,6 @@
 import { CreditService } from '@/lib/credits';
 import { prisma } from '@/lib/prisma';
-import { PokerTable, type Action } from './engine';
+import { PokerTable, type Action, type ShowdownResult } from './engine';
 
 // ---------------------------------------------------------------------------
 // In-memory table registry
@@ -98,6 +98,9 @@ export async function actAndSettle(
 ): Promise<void> {
   const handNo = table.handNo;
   const prevContrib = table.potContributions[userId] ?? 0;
+  // Snapshot the full pot before act() so we can recover it on the fold-win
+  // path, where engine.ts clears potContributions before returning.
+  const prevPotContributions = { ...table.potContributions };
 
   table.act(userId, action, amount);
 
@@ -121,9 +124,11 @@ export async function actAndSettle(
     }
   }
 
-  // If phase advanced to showdown, settle credits
+  // If phase advanced to showdown, settle credits.
+  // Pass the pre-act pot snapshot so the fold-win path (which clears
+  // potContributions inside act() before returning) still settles correctly.
   if (table.phase === 'showdown') {
-    await settleShowdown(table);
+    await settleShowdown(table, prevPotContributions);
   }
 }
 
@@ -170,8 +175,46 @@ export async function startHandWithSession(table: PokerTable): Promise<string> {
 // Showdown: payout winners via CreditService
 // ---------------------------------------------------------------------------
 
-async function settleShowdown(table: PokerTable): Promise<void> {
-  const result = table.showdown();
+/**
+ * @param prevPotContributions - pot contributions captured before act() ran.
+ *   On the fold-win fast path, engine.ts awards the winner's in-memory stack
+ *   and clears potContributions before returning, so table.showdown() would
+ *   see an empty pot and produce no WIN credit.  Passing the pre-act snapshot
+ *   lets settleShowdown emit the WIN credit directly without re-calling
+ *   table.showdown() (which would double-credit the in-memory stack).
+ */
+async function settleShowdown(
+  table: PokerTable,
+  prevPotContributions?: Record<string, number>,
+): Promise<void> {
+  // Detect the fold-win fast path: engine already cleared the pot and updated
+  // the winner's in-memory stack.  Call showdown() only when the pot is still
+  // present (the normal river/all-in path).
+  const potIsEmpty =
+    Object.values(table.potContributions).reduce((a, b) => a + b, 0) === 0;
+
+  let result: ShowdownResult;
+
+  if (potIsEmpty && prevPotContributions) {
+    const prevTotal = Object.values(prevPotContributions).reduce((a, b) => a + b, 0);
+    if (prevTotal > 0) {
+      // Fold-win path: engine already adjusted stacks.  Build the result
+      // directly from prevPotContributions without touching stacks again.
+      const stillIn = table.activeSeats().filter((s) => !s.folded);
+      const winnerId = stillIn[0]?.userId;
+      result = {
+        pots: winnerId
+          ? [{ amount: prevTotal, winnerIds: [winnerId], contribution: prevTotal }]
+          : [],
+        handRanks: {},
+      };
+    } else {
+      // Empty pot, nothing to settle.
+      return;
+    }
+  } else {
+    result = table.showdown();
+  }
 
   for (const pot of result.pots) {
     const share = pot.amount;

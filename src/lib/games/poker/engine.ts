@@ -480,7 +480,7 @@ export class PokerTable {
         id: this.id,
         name: this.name,
         isPrivate: this.isPrivate,
-        joinCode: this.joinCode,
+        joinCode: undefined, // never expose join code to clients; only needed server-side
         maxSeats: this.maxSeats,
         seats,
         community: this.community,
