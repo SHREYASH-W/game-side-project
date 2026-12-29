@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  PLAYER
+}
+
+enum UserStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+  BANNED
+}
+
+enum TxType {
+  ALLOCATION
+  DEDUCTION
+  BET
+  WIN
+  LOSS
+  BONUS
+  RESET
+}
+
+model User {
+  id           String        @id @default(cuid())
+  username     String        @unique
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(PLAYER)
+  status       UserStatus    @default(PENDING)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  profile               PlayerProfile?
+  balance               CreditBalance?
+  creditTransactions    CreditTransaction[]       @relation("CreditTransactionUser")
+  administratedTx       CreditTransaction[]       @relation("CreditTransactionAdmin")
+  gameSessions          GameSession[]
+  bets                  Bet[]                     @relation("BetUser")
+  adminActions           AdminAction[]             @relation("AdminActionAdmin")
+  targetedAdminActions  AdminAction[]             @relation("AdminActionTarget")
+  notifications          Notification[]
+  passwordResetTokens   PasswordResetToken[]      @relation("PasswordResetTokenUser")
+  gameConfigsUpdated    GameConfig[]              @relation("GameConfigAdmin")
+
+  @@index([status])
+}
+
+model PlayerProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  displayName  String
+  avatar       String?
+  totalWagered Int      @default(0)
+  totalWon     Int      @default(0)
+  gamesPlayed  Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CreditBalance {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  balance    Int      @default(0)
+  lastUpdated DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model CreditTransaction {
+  id              String   @id @default(cuid())
+  userId          String
+  amount          Int
+  type            TxType
+  previousBalance Int
+  newBalance      Int
+  adminId         String?
+  reason          String?
+  idempotencyKey  String?  @unique
+  createdAt       DateTime @default(now())
+
+  user  User  @relation("CreditTransactionUser", fields: [userId], references: [id], onDelete: Restrict)
+  admin User? @relation("CreditTransactionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([type])
+}
+
+model GameConfig {
+  id               String   @id @default(cuid())
+  gameSlug         String   @unique
+  name             String
+  isEnabled        Boolean  @default(true)
+  entryFee         Int      @default(0)
+  minBet           Int      @default(1)
+  maxBet           Int      @default(100)
+  payoutMultiplier Float    @default(2)
+  customConfig     Json     @default("{}")
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+
+  updatedByAdmin User? @relation("GameConfigAdmin", fields: [updatedByAdminId], references: [id])
+  sessions       GameSession[]
+}
+
+model GameSession {
+  id             String    @id @default(cuid())
+  userId         String
+  gameSlug       String
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  initialBalance Int       @default(0)
+  finalBalance   Int?
+  outcome        String?
+  state          Json?
+  config         GameConfig @relation(fields: [gameSlug], references: [gameSlug])
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bets  Bet[]
+
+  @@index([userId, startedAt])
+  @@index([gameSlug, startedAt])
+}
+
+model Bet {
+  id             String   @id @default(cuid())
+  sessionId      String
+  userId         String
+  amount         Int
+  betData        Json
+  outcome        Json?
+  payout         Int      @default(0)
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user     User        @relation("BetUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([sessionId])
+}
+
+model AdminAction {
+  id           String   @id @default(cuid())
+  adminId      String
+  targetUserId String?
+  action       String
+  details      Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  admin   User  @relation("AdminActionAdmin", fields: [adminId], references: [id], onDelete: Restrict)
+  targetUser User? @relation("AdminActionTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([adminId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation("PasswordResetTokenUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
