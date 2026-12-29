@@ -1,0 +1,121 @@
+'use client';
+
+import { useState, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+import { BetControls } from '@/components/games/BetControls';
+import { GamePanel } from '@/components/games/GamePanel';
+import { ResultBanner } from '@/components/games/ResultBanner';
+import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useBalance } from '@/hooks/use-balance';
+
+type CoinSide = 'heads' | 'tails';
+
+export default function CoinflipPage() {
+  const { balance, setBalance, refetch } = useBalance(0);
+  const [choice, setChoice] = useState<CoinSide>('heads');
+  const [amount, setAmount] = useState(10);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<{ outcome: CoinSide; won: boolean; payout: number } | null>(null);
+  const [flipping, setFlipping] = useState(false);
+  const [idempotencyKey] = useState(() => `cf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [currentKey, setCurrentKey] = useState(idempotencyKey);
+
+  const flip = useCallback(async () => {
+    setLoading(true);
+    setResult(null);
+    setFlipping(true);
+
+    const key = `cf-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    setCurrentKey(key);
+
+    try {
+      const res = await fetch('/api/games/coinflip/flip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ choice, amount, idempotencyKey: key }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(data.message ?? data.error ?? 'Error');
+        return;
+      }
+
+      setTimeout(() => {
+        setFlipping(false);
+        setResult({ outcome: data.outcome, won: data.won, payout: data.payout });
+        setBalance(data.newBalance);
+      }, 1200);
+    } catch {
+      alert('Network error');
+      setFlipping(false);
+    } finally {
+      setLoading(false);
+    }
+  }, [choice, amount, setBalance]);
+
+  return (
+    <div className="mx-auto max-w-lg space-y-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold text-gold">COIN FLIP</h1>
+        <BalanceBadge balance={balance} />
+      </div>
+
+      {/* Coin animation */}
+      <div className="flex justify-center py-8">
+        <motion.div
+          animate={
+            flipping
+              ? { rotateY: [0, 360, 720, 1080, 1440, 1800], scale: [1, 1.1, 1] }
+              : { rotateY: 0 }
+          }
+          transition={{ duration: 1.2, ease: 'easeOut' }}
+          className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-gold bg-gold/20 text-6xl shadow-xl shadow-gold/20"
+        >
+          {result ? (result.outcome === 'heads' ? '👑' : '🦅') : choice === 'heads' ? '👑' : '🦅'}
+        </motion.div>
+      </div>
+
+      <GamePanel title="Your Choice">
+        <div className="mb-6 grid grid-cols-2 gap-4">
+          {(['heads', 'tails'] as CoinSide[]).map((side) => (
+            <button
+              key={side}
+              onClick={() => setChoice(side)}
+              className={`rounded-xl border py-4 text-lg font-bold capitalize transition-all ${
+                choice === side
+                  ? 'border-gold bg-gold/20 text-gold'
+                  : 'border-white/20 text-white/60 hover:border-white/40'
+              }`}
+            >
+              {side === 'heads' ? '👑 Heads' : '🦅 Tails'}
+            </button>
+          ))}
+        </div>
+
+        <BetControls
+          amount={amount}
+          onAmountChange={setAmount}
+          minBet={1}
+          maxBet={1000}
+          disabled={loading || flipping}
+          onSubmit={flip}
+          submitLabel="Flip Coin"
+        />
+      </GamePanel>
+
+      <ResultBanner
+        won={result?.won ?? null}
+        message={
+          result
+            ? result.won
+              ? `You won! It was ${result.outcome}!`
+              : `You lost! It was ${result.outcome}.`
+            : ''
+        }
+        payout={result?.payout}
+      />
+    </div>
+  );
+}
