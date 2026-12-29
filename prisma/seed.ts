@@ -14,7 +14,10 @@ function loadDotEnv(): void {
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
     const value = line.slice(eq + 1).trim();
-    if (process.env[key] === undefined) process.env[key] = value;
+    // The committed .env is authoritative for seeding: it must win over any
+    // ADMIN_* values leaking in from the host shell, otherwise the seeded owner
+    // password silently diverges from what local scripts and smoke tests use.
+    process.env[key] = value;
   }
 }
 
@@ -160,6 +163,7 @@ async function main(): Promise<void> {
       email: adminEmail,
       role: Role.ADMIN,
       status: UserStatus.APPROVED,
+      passwordHash: adminHash,
     },
     create: {
       username: adminUsername,

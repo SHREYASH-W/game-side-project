@@ -1,0 +1,57 @@
+import { NextResponse, type NextRequest } from 'next/server';
+import bcrypt from 'bcryptjs';
+
+import { prisma } from '@/lib/prisma';
+import { requireAdmin } from '@/lib/session-guards';
+import { adminSetPasswordSchema } from '@/lib/validation/auth';
+
+export async function POST(
+  request: NextRequest,
+  context: { params: { id: string } },
+) {
+  const guard = await requireAdmin();
+  if (guard.response) return guard.response;
+  const admin = guard.user;
+
+  const body = await request.json().catch(() => null);
+  const parsed = adminSetPasswordSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'validation_failed', issues: parsed.error.flatten().fieldErrors },
+      { status: 400 },
+    );
+  }
+
+  const { id } = context.params;
+  const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  if (!target) {
+    return NextResponse.json({ error: 'user_not_found' }, { status: 404 });
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: target.id },
+      data: { passwordHash },
+    });
+
+    await tx.adminAction.create({
+      data: {
+        adminId: admin.id,
+        targetUserId: target.id,
+        action: 'user.password_reset',
+        details: { method: 'admin_manual' },
+      },
+    });
+
+    await tx.notification.create({
+      data: {
+        userId: target.id,
+        message: 'Your password was reset by an administrator.',
+      },
+    });
+  });
+
+  return NextResponse.json({ message: 'password_updated' });
+}
