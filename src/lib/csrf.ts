@@ -33,3 +33,23 @@ export function checkCsrf(request: NextRequest): NextResponse | null {
 
   return null;
 }
+
+/**
+ * Throws a 403 Response when the Origin header doesn't match the Host.
+ * Use in route handlers that need a throw-based API.
+ * Server-to-server / curl requests (no origin header) are allowed through.
+ */
+export function assertSameOrigin(req: Request): void {
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('host');
+  if (!origin || !host) return; // server-to-server or curl; skip
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    throw new Response(JSON.stringify({ error: 'CSRF check failed' }), { status: 403 });
+  }
+  if (originHost !== host) {
+    throw new Response(JSON.stringify({ error: 'CSRF check failed' }), { status: 403 });
+  }
+}
