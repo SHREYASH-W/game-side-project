@@ -85,6 +85,16 @@ export const coinflipConfigSchema = z.object({
 
 export type CoinflipConfig = z.infer<typeof coinflipConfigSchema>;
 
+export const pokerConfigSchema = z.object({
+  smallBlind: z.number().int().positive().default(5),
+  bigBlind: z.number().int().positive().default(10),
+  maxSeats: z.number().int().min(2).max(9).default(6),
+  minBuyIn: z.number().int().positive().default(100),
+  maxBuyIn: z.number().int().positive().default(10000),
+});
+
+export type PokerConfig = z.infer<typeof pokerConfigSchema>;
+
 // ---------------------------------------------------------------------------
 // Default configs keyed by slug
 // ---------------------------------------------------------------------------
@@ -95,6 +105,7 @@ const defaultConfigs: Record<string, unknown> = {
   slots: slotsConfigSchema.parse({}),
   dice: diceConfigSchema.parse({}),
   coinflip: coinflipConfigSchema.parse({}),
+  poker: pokerConfigSchema.parse({}),
 };
 
 function parseCustomConfig(slug: string, raw: unknown): unknown {
@@ -110,6 +121,8 @@ function parseCustomConfig(slug: string, raw: unknown): unknown {
         return diceConfigSchema.parse(raw ?? {});
       case 'coinflip':
         return coinflipConfigSchema.parse(raw ?? {});
+      case 'poker':
+        return pokerConfigSchema.parse(raw ?? {});
       default:
         return raw ?? {};
     }
