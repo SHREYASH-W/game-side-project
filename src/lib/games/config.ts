@@ -23,6 +23,7 @@ export const rouletteConfigSchema = z.object({
   dozen: z.number().min(1).max(5).default(3),
   column: z.number().min(1).max(5).default(3),
   single: z.number().min(1).max(100).default(36),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type RouletteConfig = z.infer<typeof rouletteConfigSchema>;
@@ -33,6 +34,7 @@ export const blackjackConfigSchema = z.object({
   minBet: z.number().int().positive().optional(),
   maxBet: z.number().int().positive().optional(),
   blackjackPayout: z.number().min(1.25).max(2).default(1.5),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type BlackjackConfig = z.infer<typeof blackjackConfigSchema>;
@@ -67,6 +69,7 @@ export const slotsConfigSchema = z.object({
       current: z.number().int().nonnegative().optional(),
     })
     .default({ enabled: false, seed: 10000, contributionRate: 0.01 }),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type SlotsConfig = z.infer<typeof slotsConfigSchema>;
@@ -75,12 +78,15 @@ export const diceConfigSchema = z.object({
   diceCount: z.number().int().min(1).max(6).default(1),
   sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(12), z.literal(20)]).default(6),
   houseEdge: z.number().min(0).max(0.1).default(0.02),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type DiceConfig = z.infer<typeof diceConfigSchema>;
 
 export const coinflipConfigSchema = z.object({
-  payoutMultiplier: z.number().min(1.1).max(2).default(1.9),
+  houseEdge: z.number().min(0).max(0.5).default(0.02),
+  payoutMultiplier: z.number().min(1.1).max(2).default(1.96),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type CoinflipConfig = z.infer<typeof coinflipConfigSchema>;
@@ -91,6 +97,7 @@ export const pokerConfigSchema = z.object({
   maxSeats: z.number().int().min(2).max(9).default(6),
   minBuyIn: z.number().int().positive().default(100),
   maxBuyIn: z.number().int().positive().default(10000),
+  maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 
 export type PokerConfig = z.infer<typeof pokerConfigSchema>;
