@@ -80,7 +80,7 @@ export default function LeaderboardPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right font-bold text-gold">
-                    {entry.totalWon.toLocaleString()}
+                    {entry.totalWon.toLocaleString('en-US')}
                   </td>
                   <td className="px-4 py-3 text-right text-white/50">
                     {entry.gamesPlayed}

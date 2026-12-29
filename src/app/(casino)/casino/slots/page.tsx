@@ -1,29 +1,34 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Sparkles } from '@/components/ui/Icons';
 
 import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
-const DEFAULT_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎'];
+const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
 export default function SlotsPage() {
   const { balance, setBalance } = useBalance(0);
+  const { error: toastError, success: toastSuccess } = useToast();
   const [amount, setAmount] = useState(10);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
-  const [reels, setReels] = useState<[string, string, string]>(['🍒', '🍒', '🍒']);
+  const [displayReels, setDisplayReels] = useState<[string, string, string]>(['🍒', '🍒', '🍒']);
   const [result, setResult] = useState<{ payout: number; jackpotHit: boolean; newJackpot: number | null } | null>(null);
   const [jackpot, setJackpot] = useState<number | null>(null);
+  const [reelDone, setReelDone] = useState([true, true, true]);
 
   const spinSlots = useCallback(async () => {
     setLoading(true);
     setSpinning(true);
     setResult(null);
+    setReelDone([false, false, false]);
 
     const key = `slots-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -36,70 +41,136 @@ export default function SlotsPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message ?? data.error ?? 'Error');
+        toastError('Spin failed', data.message ?? data.error ?? 'Something went wrong.');
         setSpinning(false);
+        setReelDone([true, true, true]);
         return;
       }
 
-      // Animate reels stopping one by one
       const serverReels = data.reels as [string, string, string];
-      setTimeout(() => setReels([serverReels[0], reels[1], reels[2]]), 600);
-      setTimeout(() => setReels([serverReels[0], serverReels[1], reels[2]]), 1000);
+
+      // Staggered reel stops
+      setTimeout(() => { setDisplayReels((r) => [serverReels[0], r[1], r[2]]); setReelDone([true, false, false]); }, 900);
+      setTimeout(() => { setDisplayReels((r) => [serverReels[0], serverReels[1], r[2]]); setReelDone([true, true, false]); }, 1400);
       setTimeout(() => {
-        setReels(serverReels);
+        setDisplayReels(serverReels);
+        setReelDone([true, true, true]);
         setSpinning(false);
         setResult({ payout: data.payout, jackpotHit: data.jackpotHit, newJackpot: data.newJackpot });
         setBalance(data.newBalance);
         if (data.newJackpot !== null) setJackpot(data.newJackpot);
-      }, 1400);
+        if (data.jackpotHit) toastSuccess('🎉 JACKPOT!', `You hit the jackpot!`);
+        else if (data.payout > 0) toastSuccess('Winner!', `+${data.payout.toLocaleString('en-US')} credits`);
+      }, 1900);
     } catch {
-      alert('Network error');
+      toastError('Network error', 'Could not reach the server.');
       setSpinning(false);
+      setReelDone([true, true, true]);
     } finally {
       setLoading(false);
     }
-  }, [amount, reels, setBalance]);
+  }, [amount, setBalance, toastError, toastSuccess]);
+
+  const isWin = result && result.payout > 0;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
+    <div className="mx-auto max-w-xl space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">SLOTS</h1>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold/15 text-2xl">🎰</span>
+          <h1 className="text-3xl font-extrabold tracking-wide text-gradient-gold">SLOTS</h1>
+        </div>
         <BalanceBadge balance={balance} />
       </div>
 
-      {/* Jackpot display */}
-      {jackpot !== null && (
-        <div className="rounded-xl border border-gold/40 bg-gold/10 py-3 text-center">
-          <p className="text-xs text-gold/60">JACKPOT</p>
-          <p className="text-2xl font-bold text-gold">{jackpot.toLocaleString()}</p>
-        </div>
-      )}
-
-      {/* Reels */}
-      <div className="flex justify-center gap-4 rounded-2xl border border-gold/20 bg-black/40 py-10">
-        {reels.map((symbol, i) => (
+      {/* Jackpot banner */}
+      <AnimatePresence>
+        {jackpot !== null && (
           <motion.div
-            key={i}
-            animate={
-              spinning
-                ? {
-                    y: [0, -20, 20, -15, 15, -10, 10, 0],
-                    opacity: [1, 0.6, 1, 0.6, 1, 0.8, 1],
-                  }
-                : { y: 0 }
-            }
-            transition={{
-              duration: 0.4 + i * 0.2,
-              repeat: spinning ? Infinity : 0,
-              repeatType: 'loop',
-            }}
-            className="flex h-24 w-24 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-5xl"
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center justify-between rounded-2xl border border-gold/30 bg-gradient-to-r from-gold/15 via-gold/8 to-transparent px-6 py-4 shadow-lg shadow-gold/10"
           >
-            {symbol}
+            <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-gold/60">
+              <Sparkles size={14} />
+              Jackpot Pool
+            </div>
+            <div className="text-2xl font-extrabold tabular-nums text-gold glow-gold">
+              {jackpot.toLocaleString('en-US')}
+            </div>
           </motion.div>
-        ))}
+        )}
+      </AnimatePresence>
+
+      {/* Reel machine */}
+      <div className={`relative overflow-hidden rounded-3xl border-2 transition-all duration-500 ${
+        isWin ? 'border-gold/60 shadow-2xl shadow-gold/20' : 'border-white/10 shadow-inner'
+      } bg-gradient-to-b from-black/60 to-black/80`}>
+
+        {/* Top chrome strip */}
+        <div className="flex items-center justify-between border-b border-white/5 bg-black/40 px-5 py-2">
+          <span className="text-xs font-bold uppercase tracking-[0.3em] text-white/20">Parlamentum Slots</span>
+          <span className={`h-2 w-2 rounded-full ${spinning ? 'bg-gold animate-pulse' : 'bg-white/10'}`} />
+        </div>
+
+        {/* Reels */}
+        <div className="flex justify-center gap-3 px-6 py-8">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className={`relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-2xl border-2 transition-all duration-300 ${
+                reelDone[i] && isWin
+                  ? 'border-gold/50 bg-gold/5 shadow-lg shadow-gold/20'
+                  : 'border-white/10 bg-black/50'
+              }`}
+            >
+              {/* Spinning ticker */}
+              {spinning && !reelDone[i] ? (
+                <motion.div
+                  className="flex flex-col items-center"
+                  animate={{ y: [0, -120, -240, -360, -480] }}
+                  transition={{ duration: 0.3, repeat: Infinity, repeatType: 'loop', ease: 'linear' }}
+                >
+                  {[...SPIN_SYMBOLS, ...SPIN_SYMBOLS].map((s, j) => (
+                    <div key={j} className="flex h-28 w-28 items-center justify-center text-5xl">{s}</div>
+                  ))}
+                </motion.div>
+              ) : (
+                <motion.div
+                  key={displayReels[i]}
+                  initial={{ y: -20, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 20 }}
+                  className="text-6xl select-none"
+                >
+                  {displayReels[i]}
+                </motion.div>
+              )}
+
+              {/* Reel shadow overlay */}
+              <div className="reel-window pointer-events-none absolute inset-0" />
+
+              {/* Win highlight */}
+              {reelDone[i] && isWin && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: [0, 0.4, 0] }}
+                  transition={{ duration: 1, repeat: Infinity }}
+                  className="pointer-events-none absolute inset-0 rounded-2xl bg-gold/20"
+                />
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom chrome strip */}
+        <div className="border-t border-white/5 bg-black/40 px-5 py-2 text-center text-xs text-white/15 tracking-widest uppercase">
+          Spin to win · Jackpot grows every bet
+        </div>
       </div>
 
+      {/* Bet controls */}
       <GamePanel title="Place Your Bet">
         <BetControls
           amount={amount}
@@ -108,19 +179,18 @@ export default function SlotsPage() {
           maxBet={500}
           disabled={loading || spinning}
           onSubmit={spinSlots}
-          submitLabel="SPIN"
+          submitLabel={spinning ? 'Spinning...' : '🎰  SPIN'}
         />
       </GamePanel>
 
+      {/* Result */}
       <ResultBanner
         won={result ? result.payout > 0 : null}
         message={
           result
-            ? result.jackpotHit
-              ? '🎉 JACKPOT! 🎉'
-              : result.payout > 0
-              ? `You won!`
-              : 'No match. Try again!'
+            ? result.jackpotHit ? '🎉 JACKPOT! 🎉'
+            : result.payout > 0 ? `You won ${result.payout.toLocaleString('en-US')} credits!`
+            : 'No match — try again!'
             : ''
         }
         payout={result?.payout}

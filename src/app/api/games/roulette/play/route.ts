@@ -4,13 +4,13 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, rouletteConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError } from '@/lib/games/response';
-import { evaluate, spin, validateBets, type BetInput } from '@/lib/games/roulette';
+import { spin, evaluate, getColor, validateBets, type BetInput } from '@/lib/games/roulette';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { requirePlayer } from '@/lib/session-guards';
 
 const betInputSchema = z.object({
-  type: z.enum(['red', 'black', 'odd', 'even', 'low', 'high', 'dozen', 'column', 'single']),
+  type: z.enum(['red','black','odd','even','low','high','dozen','column','single']),
   value: z.number().optional(),
   amount: z.number().int().positive(),
 });
@@ -41,16 +41,11 @@ export async function POST(request: NextRequest) {
     const { bets, idempotencyKey } = parsed.data;
     const totalStake = bets.reduce((sum, b) => sum + b.amount, 0);
 
-    const minBet = rouletteConfig.evenMoney > 0 ? config.minBet : config.minBet;
-    const maxBet = config.maxBet;
+    if (totalStake < config.minBet) throw new BetTooSmallError(config.minBet);
+    if (totalStake > config.maxBet) throw new BetTooLargeError(config.maxBet);
 
-    if (totalStake < minBet) throw new BetTooSmallError(minBet);
-    if (totalStake > maxBet) throw new BetTooLargeError(maxBet);
+    validateBets(bets as BetInput[], rouletteConfig, config.minBet, config.maxBet);
 
-    // Validate bets structure
-    validateBets(bets as BetInput[], rouletteConfig, minBet, maxBet);
-
-    // Place bet (deducts stake, idempotent)
     const betTx = await CreditService.adjust({
       userId: user.id,
       amount: -totalStake,
@@ -60,33 +55,19 @@ export async function POST(request: NextRequest) {
     });
 
     if (betTx.duplicate) {
-      // Return cached result — look up bet row
       const existing = await prisma.bet.findUnique({ where: { idempotencyKey: `bet:${idempotencyKey}` } });
-      if (existing && existing.outcome) {
-        const outcome = existing.outcome as {
-          result: number;
-          color: string;
-          betResults: unknown[];
-          totalPayout: number;
-        };
-        return NextResponse.json({
-          result: outcome.result,
-          color: outcome.color,
-          betResults: outcome.betResults,
-          newBalance: betTx.newBalance,
-          duplicate: true,
-        });
+      if (existing?.outcome) {
+        const outcome = existing.outcome as { result: number; color: string; betResults: unknown[]; totalPayout: number };
+        return NextResponse.json({ ...outcome, newBalance: betTx.newBalance, duplicate: true });
       }
     }
 
-    // Create session
-    const sessionId = await startSession('roulette', user.id, betTx.previousBalance);
-
-    // Spin
+    // Pure CSPRNG spin — no forced outcome
     const result = spin();
     const evaluation = evaluate(bets as BetInput[], result, rouletteConfig);
 
-    // Create bet row
+    const sessionId = await startSession('roulette', user.id, betTx.previousBalance);
+
     await prisma.bet.create({
       data: {
         sessionId,
@@ -104,7 +85,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Pay out winnings
     let newBalance = betTx.newBalance;
     if (evaluation.totalPayout > 0) {
       const payoutTx = await CreditService.adjust({
@@ -117,7 +97,6 @@ export async function POST(request: NextRequest) {
       newBalance = payoutTx.newBalance;
     }
 
-    // Finish session
     await finishSession(
       sessionId,
       evaluation.totalPayout > totalStake ? 'win' : evaluation.totalPayout > 0 ? 'partial' : 'loss',
@@ -126,7 +105,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       result: evaluation.result,
-      color: evaluation.color,
+      color: getColor(evaluation.result),
       betResults: evaluation.betResults,
       totalStake,
       totalPayout: evaluation.totalPayout,

@@ -68,7 +68,7 @@ export default function ProfilePage() {
             animate={{ opacity: 1, y: 0 }}
             className="glass-panel border-gold/20 p-4 text-center"
           >
-            <p className="text-2xl font-bold text-gold">{stat.value.toLocaleString()}</p>
+            <p className="text-2xl font-bold text-gold">{stat.value.toLocaleString('en-US')}</p>
             <p className="mt-1 text-xs text-white/50">{stat.label}</p>
           </motion.div>
         ))}

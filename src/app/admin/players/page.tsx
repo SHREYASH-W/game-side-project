@@ -265,8 +265,8 @@ export default function PlayersPage() {
                   <td className="px-4 py-3">
                     <StatusBadge status={p.status} />
                   </td>
-                  <td className="px-4 py-3 text-right text-white/80">{p.balance.toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right text-white/60">{p.totalWagered.toLocaleString()}</td>
+                  <td className="px-4 py-3 text-right text-white/80">{p.balance.toLocaleString('en-US')}</td>
+                  <td className="px-4 py-3 text-right text-white/60">{p.totalWagered.toLocaleString('en-US')}</td>
                   <td className="px-4 py-3">
                     <button
                       onClick={() => openDrawer(p.id)}
@@ -332,15 +332,15 @@ export default function PlayersPage() {
               </div>
               <div className="rounded-lg bg-white/5 px-3 py-2">
                 <div className="text-xs text-white/40">Balance</div>
-                <div className="font-bold text-white">{drawer.user.balance.toLocaleString()}</div>
+                <div className="font-bold text-white">{drawer.user.balance.toLocaleString('en-US')}</div>
               </div>
               <div className="rounded-lg bg-white/5 px-3 py-2">
                 <div className="text-xs text-white/40">Total Wagered</div>
-                <div className="font-bold text-white">{drawer.user.totalWagered.toLocaleString()}</div>
+                <div className="font-bold text-white">{drawer.user.totalWagered.toLocaleString('en-US')}</div>
               </div>
               <div className="rounded-lg bg-white/5 px-3 py-2">
                 <div className="text-xs text-white/40">Total Won</div>
-                <div className="font-bold text-white">{drawer.user.totalWon.toLocaleString()}</div>
+                <div className="font-bold text-white">{drawer.user.totalWon.toLocaleString('en-US')}</div>
               </div>
             </div>
 

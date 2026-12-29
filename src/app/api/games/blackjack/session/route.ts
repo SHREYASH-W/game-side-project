@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'duplicate_request' }, { status: 409 });
     }
 
-    // Create game state
+    // Create game state — pure CSPRNG shuffle, no pity manipulation
     const sessionId = await startSession('blackjack', user.id, betTx.previousBalance);
     const gameState = createGame(sessionId, bet, bjConfig);
 

@@ -39,14 +39,10 @@ export async function POST(request: NextRequest) {
     if (amount < config.minBet) throw new BetTooSmallError(config.minBet);
     if (amount > config.maxBet) throw new BetTooLargeError(config.maxBet);
 
-    // Validate target
     const range = getValidTargetRange(diceConfig.diceCount, diceConfig.sides, direction);
     if (target < range.min || target > range.max) {
       return NextResponse.json(
-        {
-          error: 'invalid_target',
-          message: `Target must be between ${range.min} and ${range.max} for ${direction} with ${diceConfig.diceCount}d${diceConfig.sides}.`,
-        },
+        { error: 'invalid_target', message: `Target must be ${range.min}–${range.max}.` },
         { status: 400 },
       );
     }
@@ -64,31 +60,30 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'duplicate_request' }, { status: 409 });
     }
 
+    // Pure CSPRNG roll — no forced outcome
+    const rollResult = evaluateDice(diceConfig, direction, target, amount);
+    const { dice, sum, won, payout, multiplier } = rollResult;
+
     // Create session
     const sessionId = await startSession('dice', user.id, betTx.previousBalance);
 
-    // Roll
-    const rollResult = evaluateDice(diceConfig, direction, target, amount);
-
-    // Create bet row
     await prisma.bet.create({
       data: {
         sessionId,
         userId: user.id,
         amount,
         betData: { direction, target, amount },
-        outcome: { dice: rollResult.dice, sum: rollResult.sum, won: rollResult.won, multiplier: rollResult.multiplier },
-        payout: rollResult.payout,
+        outcome: { dice, sum, won, multiplier },
+        payout,
         idempotencyKey: `dice:bet:${idempotencyKey}`,
       },
     });
 
-    // Pay out
     let newBalance = betTx.newBalance;
-    if (rollResult.payout > 0) {
+    if (payout > 0) {
       const payTx = await CreditService.adjust({
         userId: user.id,
-        amount: rollResult.payout,
+        amount: payout,
         type: 'WIN',
         reason: `dice:win`,
         idempotencyKey: `dice:win:${idempotencyKey}`,
@@ -96,14 +91,14 @@ export async function POST(request: NextRequest) {
       newBalance = payTx.newBalance;
     }
 
-    await finishSession(sessionId, rollResult.won ? 'win' : 'loss', newBalance);
+    await finishSession(sessionId, won ? 'win' : 'loss', newBalance);
 
     return NextResponse.json({
-      dice: rollResult.dice,
-      sum: rollResult.sum,
-      won: rollResult.won,
-      payout: rollResult.payout,
-      multiplier: rollResult.multiplier,
+      dice,
+      sum,
+      won,
+      payout,
+      multiplier,
       newBalance,
     });
   } catch (err) {

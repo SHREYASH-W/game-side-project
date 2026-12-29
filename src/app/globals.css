@@ -3,19 +3,94 @@
 @tailwind utilities;
 
 @layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c9a84c33 transparent;
+  }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: #c9a84c44; border-radius: 99px; }
+
   body {
-    background-color: #0a0a0f;
-    background-image: radial-gradient(
-      ellipse 80% 50% at 50% -10%,
-      rgba(201, 168, 76, 0.12),
-      transparent
-    );
+    background-color: #07070d;
+    background-image:
+      radial-gradient(ellipse 100% 60% at 50% -5%, rgba(201,168,76,0.10) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(16,185,129,0.04) 0%, transparent 60%);
     color: #e5e5e5;
+    min-height: 100dvh;
   }
 }
 
 @layer components {
+  /* ── Core panels ── */
   .glass-panel {
-    @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl;
+    @apply rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-xl;
+  }
+  .glass-panel-gold {
+    @apply rounded-2xl border border-gold/20 bg-gold/[0.04] backdrop-blur-xl;
+  }
+
+  /* ── Glow utilities ── */
+  .glow-gold {
+    box-shadow: 0 0 24px -4px rgba(201,168,76,0.35), 0 0 8px -2px rgba(201,168,76,0.2);
+  }
+  .glow-emerald {
+    box-shadow: 0 0 24px -4px rgba(16,185,129,0.35), 0 0 8px -2px rgba(16,185,129,0.2);
+  }
+  .glow-red {
+    box-shadow: 0 0 24px -4px rgba(239,68,68,0.35);
+  }
+
+  /* ── Text gradient ── */
+  .text-gradient-gold {
+    @apply bg-gradient-to-r from-gold to-gold-light bg-clip-text text-transparent;
+  }
+
+  /* ── Slot reel window ── */
+  .reel-window {
+    background: linear-gradient(180deg,
+      rgba(0,0,0,0.9) 0%,
+      rgba(7,7,13,0.4) 15%,
+      rgba(7,7,13,0.0) 35%,
+      rgba(7,7,13,0.0) 65%,
+      rgba(7,7,13,0.4) 85%,
+      rgba(0,0,0,0.9) 100%
+    );
+    pointer-events: none;
+  }
+
+  /* ── Chip button ── */
+  .chip-btn {
+    @apply relative rounded-full border-2 border-gold/50 bg-gradient-to-b from-gold/30 to-gold/10 px-4 py-1.5 text-sm font-bold text-gold shadow-md transition-all hover:border-gold hover:from-gold/40 hover:shadow-gold/20 active:scale-95 disabled:opacity-30;
+  }
+  .chip-btn.active {
+    @apply border-gold bg-gradient-to-b from-gold to-gold/70 text-background shadow-gold/30 glow-gold;
+  }
+
+  /* ── Card suit colors ── */
+  .card-red { @apply text-red-400; }
+  .card-black { @apply text-white; }
+
+  /* ── Shimmer loader ── */
+  .shimmer {
+    background: linear-gradient(90deg, transparent 0%, rgba(201,168,76,0.08) 50%, transparent 100%);
+    background-size: 200% 100%;
+    animation: shimmer 1.8s infinite;
+  }
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  /* ── Pulse ring (pity meter near-win) ── */
+  @keyframes pulse-ring {
+    0%   { transform: scale(1);   opacity: 0.6; }
+    70%  { transform: scale(1.4); opacity: 0;   }
+    100% { transform: scale(1.4); opacity: 0;   }
+  }
+  .pulse-ring::before {
+    content: '';
+    @apply absolute inset-0 rounded-full border-2 border-emerald;
+    animation: pulse-ring 1.4s ease-out infinite;
   }
 }

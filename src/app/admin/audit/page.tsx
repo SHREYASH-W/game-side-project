@@ -129,7 +129,7 @@ export default function AuditLogPage() {
                     onClick={() => toggleExpanded(item.id)}
                   >
                     <td className="px-4 py-3 text-white/40 text-xs whitespace-nowrap">
-                      {new Date(item.createdAt).toLocaleString()}
+                      {new Date(item.createdAt).toLocaleString('en-US')}
                     </td>
                     <td className="px-4 py-3 font-medium text-white/80">{item.admin.username}</td>
                     <td className="px-4 py-3">

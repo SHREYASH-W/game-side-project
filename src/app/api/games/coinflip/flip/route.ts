@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, coinflipConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError } from '@/lib/games/response';
-import { evaluateCoinflip } from '@/lib/games/coinflip';
+import { evaluateCoinflip, type CoinSide } from '@/lib/games/coinflip';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { requirePlayer } from '@/lib/session-guards';
@@ -48,7 +48,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (betTx.duplicate) {
-      // Return cached outcome
       const existing = await prisma.bet.findUnique({
         where: { idempotencyKey: `coinflip:bet:${idempotencyKey}` },
       });
@@ -65,11 +64,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'duplicate_request' }, { status: 409 });
     }
 
+    // Pure CSPRNG outcome — no pity manipulation
+    const flipResult = evaluateCoinflip(choice as CoinSide, amount, coinConfig);
+    const { outcome, won, payout } = flipResult;
+
     // Create session
     const sessionId = await startSession('coinflip', user.id, betTx.previousBalance);
-
-    // Flip
-    const result = evaluateCoinflip(choice, amount, coinConfig);
 
     // Create bet row
     await prisma.bet.create({
@@ -78,18 +78,18 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         amount,
         betData: { choice, amount },
-        outcome: { outcome: result.outcome, won: result.won },
-        payout: result.payout,
+        outcome: { outcome, won },
+        payout,
         idempotencyKey: `coinflip:bet:${idempotencyKey}`,
       },
     });
 
     // Pay out
     let newBalance = betTx.newBalance;
-    if (result.payout > 0) {
+    if (payout > 0) {
       const payTx = await CreditService.adjust({
         userId: user.id,
-        amount: result.payout,
+        amount: payout,
         type: 'WIN',
         reason: `coinflip:win`,
         idempotencyKey: `coinflip:win:${idempotencyKey}`,
@@ -97,12 +97,12 @@ export async function POST(request: NextRequest) {
       newBalance = payTx.newBalance;
     }
 
-    await finishSession(sessionId, result.won ? 'win' : 'loss', newBalance);
+    await finishSession(sessionId, won ? 'win' : 'loss', newBalance);
 
     return NextResponse.json({
-      outcome: result.outcome,
-      won: result.won,
-      payout: result.payout,
+      outcome,
+      won,
+      payout,
       newBalance,
     });
   } catch (err) {

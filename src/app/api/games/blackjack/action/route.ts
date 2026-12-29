@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If game is now done, settle (dealer was already played inside advanceHand)
+    // If game is now done, settle using pure card outcomes
     if (gameState.phase === 'done') {
       const settlement = settle(gameState, bjConfig);
 
@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
           const payTx = await CreditService.adjust({
             userId: user.id,
             amount: handResult.payout,
-            type: handResult.outcome === 'push' ? 'WIN' : 'WIN',
+            type: 'WIN',
             reason: `blackjack:${handResult.outcome}:hand${handResult.handIndex}`,
             idempotencyKey: `bj:payout:${sessionId}:${handResult.handIndex}`,
           });
@@ -125,7 +125,6 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // If no payout was issued, get current balance
       if (finalBalance === 0) {
         const bal = await prisma.creditBalance.findUnique({ where: { userId: user.id } });
         finalBalance = bal?.balance ?? 0;

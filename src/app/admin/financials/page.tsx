@@ -18,7 +18,7 @@ function MetricCard({ label, value }: { label: string; value: string | number })
     <div className="rounded-xl border border-white/10 bg-white/5 p-5">
       <div className="text-xs text-white/40 uppercase tracking-wider mb-1">{label}</div>
       <div className="text-2xl font-bold" style={{ color: '#c9a84c' }}>
-        {typeof value === 'number' ? value.toLocaleString() : value}
+        {typeof value === 'number' ? value.toLocaleString('en-US') : value}
       </div>
     </div>
   );
@@ -51,7 +51,7 @@ export default function FinancialsPage() {
         <MetricCard label="Lost by Players" value={data.lost} />
         <MetricCard
           label="Net Movement"
-          value={data.netMovement >= 0 ? `+${data.netMovement.toLocaleString()}` : data.netMovement.toLocaleString()}
+          value={data.netMovement >= 0 ? `+${data.netMovement.toLocaleString('en-US')}` : data.netMovement.toLocaleString('en-US')}
         />
       </div>
 
@@ -76,8 +76,8 @@ export default function FinancialsPage() {
               {data.perGameSplit.map((g) => (
                 <tr key={g.gameSlug} className="border-b border-white/5">
                   <td className="py-2 font-medium text-white capitalize">{g.gameSlug}</td>
-                  <td className="py-2 text-right text-white/70">{g.wager.toLocaleString()}</td>
-                  <td className="py-2 text-right text-white/70">{g.payout.toLocaleString()}</td>
+                  <td className="py-2 text-right text-white/70">{g.wager.toLocaleString('en-US')}</td>
+                  <td className="py-2 text-right text-white/70">{g.payout.toLocaleString('en-US')}</td>
                   <td className="py-2 text-right" style={{ color: '#10b981' }}>
                     {g.wager > 0 ? (((g.wager - g.payout) / g.wager) * 100).toFixed(1) + '%' : '—'}
                   </td>
@@ -105,7 +105,7 @@ export default function FinancialsPage() {
             {data.perTypeTotals.map((t) => (
               <tr key={t.type} className="border-b border-white/5">
                 <td className="py-2 text-white/80">{t.type}</td>
-                <td className="py-2 text-right text-white/70">{t.total.toLocaleString()}</td>
+                <td className="py-2 text-right text-white/70">{t.total.toLocaleString('en-US')}</td>
                 <td className="py-2 text-right text-white/50">{t.count}</td>
               </tr>
             ))}
@@ -124,7 +124,7 @@ export default function FinancialsPage() {
               <span className="text-white/40 w-6">{i + 1}.</span>
               <span className="flex-1 font-medium text-white">{p.username}</span>
               <span className="font-bold" style={{ color: '#c9a84c' }}>
-                {p.balance.toLocaleString()}
+                {p.balance.toLocaleString('en-US')}
               </span>
             </li>
           ))}

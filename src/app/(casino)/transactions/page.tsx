@@ -80,7 +80,7 @@ export default function TransactionsPage() {
                   <td className="px-4 py-3 font-mono text-white">{tx.newBalance}</td>
                   <td className="px-4 py-3 text-white/40 truncate max-w-[150px]">{tx.reason ?? '—'}</td>
                   <td className="px-4 py-3 text-white/40 whitespace-nowrap">
-                    {new Date(tx.createdAt).toLocaleString()}
+                    {new Date(tx.createdAt).toLocaleString('en-US')}
                   </td>
                 </tr>
               ))}

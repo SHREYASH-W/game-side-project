@@ -93,7 +93,7 @@ function SeatDisplay({
           <span className="text-xs font-semibold text-white/80 max-w-[80px] truncate">
             {seat.username}{seat.allIn ? ' 🔥' : ''}
           </span>
-          <span className="text-sm font-bold text-gold">{seat.stack.toLocaleString()}</span>
+          <span className="text-sm font-bold text-gold">{seat.stack.toLocaleString('en-US')}</span>
 
           {/* Hole cards */}
           <div className="flex gap-1">
@@ -238,7 +238,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           </div>
           {pot > 0 && (
             <div className="rounded-full bg-black/40 px-4 py-1 text-sm font-bold text-gold">
-              Pot: {pot.toLocaleString()}
+              Pot: {pot.toLocaleString('en-US')}
             </div>
           )}
         </div>
@@ -301,7 +301,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
                 onClick={() => act('call')}
                 className="rounded-lg border border-blue-400/40 bg-blue-400/10 px-4 py-2 text-sm font-bold text-blue-300 hover:bg-blue-400/20"
               >
-                Call {callAmount.toLocaleString()}
+                Call {callAmount.toLocaleString('en-US')}
               </button>
             )}
 

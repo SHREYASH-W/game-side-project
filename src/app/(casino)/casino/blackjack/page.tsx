@@ -8,6 +8,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
 interface Card {
@@ -56,6 +57,7 @@ function CardDisplay({ card, hidden = false }: { card: Card; hidden?: boolean })
 
 export default function BlackjackPage() {
   const { balance, setBalance } = useBalance(0);
+  const { error: toastError } = useToast();
   const [bet, setBet] = useState(25);
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -66,6 +68,9 @@ export default function BlackjackPage() {
   const [currentHandIndex, setCurrentHandIndex] = useState(0);
   const [settlement, setSettlement] = useState<Array<{ outcome: string; payout: number }> | null>(null);
   const [totalPayout, setTotalPayout] = useState(0);
+
+  // Suppress AnimatePresence unused warning
+  void AnimatePresence;
 
   const startGame = useCallback(async () => {
     setLoading(true);
@@ -80,7 +85,7 @@ export default function BlackjackPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message ?? data.error ?? 'Error');
+        toastError('Could not start game', data.message ?? data.error ?? 'Something went wrong.');
         return;
       }
 
@@ -93,11 +98,11 @@ export default function BlackjackPage() {
       setSettlement(null);
       setTotalPayout(0);
     } catch {
-      alert('Network error');
+      toastError('Network error', 'Could not reach the server.');
     } finally {
       setLoading(false);
     }
-  }, [bet]);
+  }, [bet, toastError]);
 
   const doAction = useCallback(
     async (action: 'hit' | 'stand' | 'double' | 'split', handIndex = 0) => {
@@ -113,7 +118,7 @@ export default function BlackjackPage() {
         const data = await res.json();
 
         if (!res.ok) {
-          alert(data.message ?? data.error ?? 'Error');
+          toastError('Action failed', data.message ?? data.error ?? 'Something went wrong.');
           return;
         }
 
@@ -132,12 +137,12 @@ export default function BlackjackPage() {
           setPhase('player');
         }
       } catch {
-        alert('Network error');
+        toastError('Network error', 'Could not reach the server.');
       } finally {
         setLoading(false);
       }
     },
-    [sessionId, dealerVisible, currentHandIndex, setBalance],
+    [sessionId, dealerVisible, currentHandIndex, setBalance, toastError],
   );
 
   const reset = () => {

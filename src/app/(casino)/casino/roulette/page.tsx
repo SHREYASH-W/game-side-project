@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
 type BetType = 'red' | 'black' | 'odd' | 'even' | 'low' | 'high' | 'dozen' | 'column' | 'single';
@@ -26,6 +27,7 @@ function getNumberColor(n: number): string {
 
 export default function RoulettePage() {
   const { balance, setBalance } = useBalance(0);
+  const { error: toastError } = useToast();
   const [chipAmount, setChipAmount] = useState(10);
   const [bets, setBets] = useState<BetSelection[]>([]);
   const [loading, setLoading] = useState(false);
@@ -68,7 +70,7 @@ export default function RoulettePage() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message ?? data.error ?? 'Error');
+        toastError('Spin failed', data.message ?? data.error ?? 'Something went wrong.');
         setSpinning(false);
         return;
       }
@@ -80,14 +82,17 @@ export default function RoulettePage() {
         setBets([]);
       }, 2000);
     } catch {
-      alert('Network error');
+      toastError('Network error', 'Could not reach the server.');
       setSpinning(false);
     } finally {
       setLoading(false);
     }
-  }, [bets, setBalance]);
+  }, [bets, setBalance, toastError]);
 
   const CHIP_VALUES = [5, 10, 25, 50, 100];
+
+  // Silence unused variable warning from getNumberColor — it's used inline in JSX below
+  void getNumberColor;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

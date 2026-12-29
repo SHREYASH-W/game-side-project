@@ -7,6 +7,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
@@ -15,6 +16,7 @@ type Direction = 'over' | 'under';
 
 export default function DicePage() {
   const { balance, setBalance } = useBalance(0);
+  const { error: toastError } = useToast();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
   const [amount, setAmount] = useState(10);
@@ -38,7 +40,7 @@ export default function DicePage() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message ?? data.error ?? 'Error');
+        toastError('Roll failed', data.message ?? data.error ?? 'Something went wrong.');
         setRolling(false);
         return;
       }
@@ -49,12 +51,12 @@ export default function DicePage() {
         setBalance(data.newBalance);
       }, 1000);
     } catch {
-      alert('Network error');
+      toastError('Network error', 'Could not reach the server.');
       setRolling(false);
     } finally {
       setLoading(false);
     }
-  }, [direction, target, amount, setBalance]);
+  }, [direction, target, amount, setBalance, toastError]);
 
   const displayDice = result?.dice ?? [1];
 

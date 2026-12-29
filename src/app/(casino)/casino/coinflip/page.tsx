@@ -1,25 +1,25 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
 type CoinSide = 'heads' | 'tails';
 
 export default function CoinflipPage() {
-  const { balance, setBalance, refetch } = useBalance(0);
+  const { balance, setBalance } = useBalance(0);
+  const { error: toastError } = useToast();
   const [choice, setChoice] = useState<CoinSide>('heads');
   const [amount, setAmount] = useState(10);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ outcome: CoinSide; won: boolean; payout: number } | null>(null);
   const [flipping, setFlipping] = useState(false);
-  const [idempotencyKey] = useState(() => `cf-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const [currentKey, setCurrentKey] = useState(idempotencyKey);
 
   const flip = useCallback(async () => {
     setLoading(true);
@@ -27,7 +27,6 @@ export default function CoinflipPage() {
     setFlipping(true);
 
     const key = `cf-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    setCurrentKey(key);
 
     try {
       const res = await fetch('/api/games/coinflip/flip', {
@@ -38,7 +37,8 @@ export default function CoinflipPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        alert(data.message ?? data.error ?? 'Error');
+        toastError('Flip failed', data.message ?? data.error ?? 'Something went wrong.');
+        setFlipping(false);
         return;
       }
 
@@ -48,12 +48,12 @@ export default function CoinflipPage() {
         setBalance(data.newBalance);
       }, 1200);
     } catch {
-      alert('Network error');
+      toastError('Network error', 'Could not reach the server.');
       setFlipping(false);
     } finally {
       setLoading(false);
     }
-  }, [choice, amount, setBalance]);
+  }, [choice, amount, setBalance, toastError]);
 
   return (
     <div className="mx-auto max-w-lg space-y-6">

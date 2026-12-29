@@ -45,7 +45,7 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
     <div className="rounded-xl border border-white/10 bg-white/5 p-5">
       <div className="text-xs text-white/40 uppercase tracking-wider mb-1">{label}</div>
       <div className="text-2xl font-bold" style={{ color: '#c9a84c' }}>
-        {typeof value === 'number' ? value.toLocaleString() : value}
+        {typeof value === 'number' ? value.toLocaleString('en-US') : value}
       </div>
     </div>
   );
@@ -88,7 +88,7 @@ export function OverviewClient({ stats, chartData, pendingUsers }: Props) {
         <StatCard label="Credits Paid Out" value={stats.creditsPaidOut} />
         <StatCard
           label="Net Movement"
-          value={stats.netMovement >= 0 ? `+${stats.netMovement.toLocaleString()}` : stats.netMovement.toLocaleString()}
+          value={stats.netMovement >= 0 ? `+${stats.netMovement.toLocaleString('en-US')}` : stats.netMovement.toLocaleString('en-US')}
         />
       </div>
 
