@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type { UserStatus } from '@prisma/client';
 
+import { CreditService } from '@/lib/credits';
 import { prisma } from '@/lib/prisma';
 import { isPrimaryOwner, requireAdmin } from '@/lib/session-guards';
 import { statusActionSchema } from '@/lib/validation/auth';
@@ -77,6 +78,31 @@ export async function POST(
       },
     });
   });
+
+  // Grant initial registration credits when approving a player for the first time.
+  if (action === 'approve' && target.role === 'PLAYER') {
+    try {
+      const setting = await prisma.platformSetting.findUnique({
+        where: { key: 'initialRegistrationCredits' },
+      });
+      const initialCredits =
+        setting && typeof setting.value === 'number' && setting.value > 0
+          ? (setting.value as number)
+          : 0;
+
+      if (initialCredits > 0) {
+        await CreditService.adjust({
+          userId: target.id,
+          amount: initialCredits,
+          reason: 'registration bonus',
+          adminId: admin.id,
+          type: 'BONUS',
+        });
+      }
+    } catch {
+      // Non-fatal: credit grant failure should not roll back the approval.
+    }
+  }
 
   return NextResponse.json({ id: target.id, status: nextStatus });
 }
