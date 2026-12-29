@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type { UserStatus } from '@prisma/client';
 
+import { checkCsrf } from '@/lib/csrf';
 import { prisma } from '@/lib/prisma';
 import { isPrimaryOwner, requireAdmin } from '@/lib/session-guards';
 import { bulkStatusActionSchema } from '@/lib/validation/auth';
@@ -22,6 +23,9 @@ const NOTIFICATION_MESSAGES: Record<string, string> = {
 };
 
 export async function POST(request: NextRequest) {
+  const csrfError = checkCsrf(request);
+  if (csrfError) return csrfError;
+
   const guard = await requireAdmin();
   if (guard.response) return guard.response;
   const admin = guard.user;

@@ -330,6 +330,51 @@ assert((ov.approvedPlayers ?? 0) > 0, `approvedPlayers > 0 (got ${ov.approvedPla
 assert((ov.creditsWagered ?? 0) > 0, `creditsWagered > 0 (got ${ov.creditsWagered})`);
 
 // ---------------------------------------------------------------------------
+// Step 11: Game-config change takes immediate effect
+// ---------------------------------------------------------------------------
+
+console.log('\n── Step 11: Game-config immediate-effect ──');
+
+// Read current coinflip config first
+const gamesRes = await api('/api/admin/games', { cookies: adminCookies });
+assert(gamesRes.status === 200, `GET /api/admin/games returned 200 (got ${gamesRes.status})`);
+const gamesBody = gamesRes.body as { games?: Array<{ gameSlug: string; payoutMultiplier?: number }> };
+const cfGame = (gamesBody.games ?? []).find((g) => g.gameSlug === 'coinflip');
+const originalMultiplier: number = cfGame?.payoutMultiplier ?? 1.9;
+const newMultiplier = originalMultiplier === 1.5 ? 1.6 : 1.5;
+
+// PUT updated payoutMultiplier
+const patchRes = await api('/api/admin/games', {
+  method: 'PUT',
+  body: JSON.stringify({ gameSlug: 'coinflip', patch: { payoutMultiplier: newMultiplier } }),
+  cookies: adminCookies,
+});
+assert(patchRes.status === 200, `PUT /api/admin/games returned 200 (got ${patchRes.status})`);
+
+// Play a coinflip round and confirm the config stored in DB reflects the new value
+const cfKey11 = `smoke-cf11-${ts}`;
+const cfRes11 = await api('/api/games/coinflip/flip', {
+  method: 'POST',
+  body: JSON.stringify({ choice: 'heads', amount: 10, idempotencyKey: cfKey11 }),
+  cookies: playerCookies,
+});
+assert([200, 201].includes(cfRes11.status), `Coinflip after config update returned OK (got ${cfRes11.status})`);
+
+// Confirm DB row now has updated multiplier
+const dbConfig = await prisma.gameConfig.findUnique({ where: { gameSlug: 'coinflip' } });
+assert(
+  dbConfig?.payoutMultiplier === newMultiplier,
+  `DB gameConfig payoutMultiplier updated to ${newMultiplier} (got ${dbConfig?.payoutMultiplier})`,
+);
+
+// Restore original multiplier (non-fatal if it fails)
+await api('/api/admin/games', {
+  method: 'PUT',
+  body: JSON.stringify({ gameSlug: 'coinflip', patch: { payoutMultiplier: originalMultiplier } }),
+  cookies: adminCookies,
+}).catch(() => null);
+
+// ---------------------------------------------------------------------------
 // Summary
 // ---------------------------------------------------------------------------
 

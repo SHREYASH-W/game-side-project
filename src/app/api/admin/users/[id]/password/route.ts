@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 
+import { checkCsrf } from '@/lib/csrf';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/session-guards';
 import { adminSetPasswordSchema } from '@/lib/validation/auth';
@@ -9,6 +10,9 @@ export async function POST(
   request: NextRequest,
   context: { params: { id: string } },
 ) {
+  const csrfError = checkCsrf(request);
+  if (csrfError) return csrfError;
+
   const guard = await requireAdmin();
   if (guard.response) return guard.response;
   const admin = guard.user;
