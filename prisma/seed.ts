@@ -34,18 +34,11 @@ const GAME_CONFIGS = [
     maxBet: 1000,
     payoutMultiplier: 2,
     customConfig: {
-      variant: 'european',
-      payouts: {
-        red: 2,
-        black: 2,
-        odd: 2,
-        even: 2,
-        low: 2,
-        high: 2,
-        dozen: 3,
-        column: 3,
-        single: 36,
-      },
+      evenMoney: 2,
+      dozen: 3,
+      column: 3,
+      single: 36,
+      maxPayoutExposure: 100000,
     },
   },
   {
@@ -69,16 +62,25 @@ const GAME_CONFIGS = [
     maxBet: 500,
     payoutMultiplier: 2,
     customConfig: {
-      symbols: ['seven', 'diamond', 'crown', 'bell', 'cherry'],
-      weights: [1, 2, 3, 4, 6],
+      // Schema-shaped symbol weights and paytable; multipliers are tuned so
+      // the theoretical RTP from these weights lands on the ~96% target
+      // (Σ (weight/total)³ × multiplier = 0.9595).
+      symbols: [
+        { name: '🍒', weight: 30 },
+        { name: '🍋', weight: 25 },
+        { name: '🔔', weight: 20 },
+        { name: '⭐', weight: 15 },
+        { name: '💎', weight: 10 },
+      ],
       paytable: {
-        'seven-seven-seven': 150,
-        'diamond-diamond-diamond': 80,
-        'crown-crown-crown': 50,
-        'bell-bell-bell': 25,
-        'cherry-cherry-cherry': 12,
+        '🍒-🍒-🍒': 10,
+        '🍋-🍋-🍋': 12,
+        '🔔-🔔-🔔': 18,
+        '⭐-⭐-⭐': 32,
+        '💎-💎-💎': 250,
       },
-      jackpot: { enabled: true, seed: 10000, contribution: 0.01 },
+      jackpot: { enabled: true, seed: 10000, contributionRate: 0.01 },
+      maxPayoutExposure: 100000,
     },
   },
   {
@@ -92,9 +94,7 @@ const GAME_CONFIGS = [
       diceCount: 2,
       sides: 6,
       houseEdge: 0.02,
-      // payoutMultiplier = round((1 - houseEdge) / winProbability) where
-      // winProbability = favorableOutcomes / totalOutcomes for the chosen range.
-      payoutMultiplierFormula: '(1 - houseEdge) / winProbability',
+      maxPayoutExposure: 100000,
     },
   },
   {
@@ -103,9 +103,11 @@ const GAME_CONFIGS = [
     entryFee: 0,
     minBet: 1,
     maxBet: 1000,
-    payoutMultiplier: 1.98,
+    payoutMultiplier: 1.96,
     customConfig: {
-      payoutMultiplier: 1.98,
+      houseEdge: 0.02,
+      payoutMultiplier: 1.96,
+      maxPayoutExposure: 100000,
     },
   },
   {
@@ -116,11 +118,12 @@ const GAME_CONFIGS = [
     maxBet: 200,
     payoutMultiplier: 2,
     customConfig: {
-      variant: 'texas-holdem',
-      startingStack: 1000,
-      maxSeats: 6,
       smallBlind: 5,
       bigBlind: 10,
+      maxSeats: 6,
+      minBuyIn: 100,
+      maxBuyIn: 10000,
+      maxPayoutExposure: 100000,
     },
   },
 ];
@@ -276,6 +279,12 @@ async function main(): Promise<void> {
       }
     }
   }
+
+  // Recompute and persist each game's theoretical RTP from the seeded
+  // configuration. Imported dynamically so the analytics module chain is
+  // only instantiated after loadDotEnv() has populated DATABASE_URL.
+  const { refreshTheoreticalRtp } = await import('../src/lib/analytics');
+  await refreshTheoreticalRtp();
 
   console.log('Seed complete: owner admin, 6 game configs, platform settings, 4 example players.');
 }

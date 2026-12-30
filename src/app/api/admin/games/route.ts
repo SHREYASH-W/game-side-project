@@ -2,15 +2,18 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 
 import { recordAdminAction } from '@/lib/admin-audit';
+import { roundRtp } from '@/lib/analytics';
 import { assertSameOrigin } from '@/lib/csrf';
 import {
   blackjackConfigSchema,
   coinflipConfigSchema,
   diceConfigSchema,
+  parseGameCustomConfig,
   pokerConfigSchema,
   rouletteConfigSchema,
   slotsConfigSchema,
 } from '@/lib/games/config';
+import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/session-guards';
 
@@ -72,6 +75,8 @@ export async function GET() {
       maxBet: true,
       payoutMultiplier: true,
       customConfig: true,
+      theoreticalRTP: true,
+      actualRTP: true,
       updatedByAdminId: true,
       updatedAt: true,
     },
@@ -129,9 +134,14 @@ export async function PUT(request: NextRequest) {
     }
   }
 
+  // Re-derive the stored theoretical RTP from the merged customConfig so the
+  // persisted value always mirrors the live math the games actually run.
+  const mergedParsedConfig = parseGameCustomConfig(gameSlug, newCustomConfig);
+
   const updateData: Record<string, unknown> = {
     updatedByAdminId: admin.id,
     customConfig: newCustomConfig,
+    theoreticalRTP: roundRtp(calculateTheoreticalRTP(gameSlug, mergedParsedConfig)),
   };
   if (patch.isEnabled !== undefined) updateData.isEnabled = patch.isEnabled;
   if (patch.entryFee !== undefined) updateData.entryFee = patch.entryFee;
@@ -152,6 +162,8 @@ export async function PUT(request: NextRequest) {
       maxBet: true,
       payoutMultiplier: true,
       customConfig: true,
+      theoreticalRTP: true,
+      actualRTP: true,
       updatedAt: true,
     },
   });

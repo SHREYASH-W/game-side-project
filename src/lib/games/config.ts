@@ -54,12 +54,15 @@ export const slotsConfigSchema = z.object({
   ]),
   paytable: z
     .record(z.string(), z.number().positive())
+    // Default multipliers are tuned so the theoretical RTP from the default
+    // symbol weights lands on the ~96% target (see HouseEdgeEngine.slots):
+    // Σ (weight/total)³ × multiplier = 0.9595.
     .default({
-      '🍒-🍒-🍒': 5,
-      '🍋-🍋-🍋': 10,
-      '🔔-🔔-🔔': 15,
-      '⭐-⭐-⭐': 25,
-      '💎-💎-💎': 100,
+      '🍒-🍒-🍒': 10,
+      '🍋-🍋-🍋': 12,
+      '🔔-🔔-🔔': 18,
+      '⭐-⭐-⭐': 32,
+      '💎-💎-💎': 250,
     }),
   jackpot: z
     .object({
@@ -115,7 +118,7 @@ const defaultConfigs: Record<string, unknown> = {
   poker: pokerConfigSchema.parse({}),
 };
 
-function parseCustomConfig(slug: string, raw: unknown): unknown {
+export function parseGameCustomConfig(slug: string, raw: unknown): unknown {
   try {
     switch (slug) {
       case 'roulette':
@@ -167,7 +170,7 @@ export async function getGameConfig(slug: string): Promise<GameConfigRow & { par
     throw new GameDisabledError(slug);
   }
 
-  const parsedConfig = parseCustomConfig(slug, config.customConfig);
+  const parsedConfig = parseGameCustomConfig(slug, config.customConfig);
 
   return {
     id: config.id,
@@ -198,6 +201,6 @@ export async function getAllEnabledGames() {
     minBet: config.minBet,
     maxBet: config.maxBet,
     payoutMultiplier: config.payoutMultiplier,
-    parsedConfig: parseCustomConfig(config.gameSlug, config.customConfig),
+    parsedConfig: parseGameCustomConfig(config.gameSlug, config.customConfig),
   }));
 }

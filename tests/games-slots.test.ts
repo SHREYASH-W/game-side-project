@@ -28,12 +28,12 @@ describe('drawSymbol', () => {
 });
 
 describe('evaluatePayout', () => {
-  it('triple cherry pays 5x', () => {
-    expect(evaluatePayout(['🍒', '🍒', '🍒'], DEFAULT_CONFIG)).toBe(5);
+  it('triple cherry pays 10x', () => {
+    expect(evaluatePayout(['🍒', '🍒', '🍒'], DEFAULT_CONFIG)).toBe(10);
   });
 
-  it('triple diamond pays 100x', () => {
-    expect(evaluatePayout(['💎', '💎', '💎'], DEFAULT_CONFIG)).toBe(100);
+  it('triple diamond pays 250x', () => {
+    expect(evaluatePayout(['💎', '💎', '💎'], DEFAULT_CONFIG)).toBe(250);
   });
 
   it('mixed symbols pay 0', () => {

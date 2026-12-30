@@ -5,6 +5,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { verify } from './src/lib/ticket';
 import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable, listTables, sweepOrphanedPokerLiability } from './src/lib/games/poker/store';
 import { getGameConfig, pokerConfigSchema } from './src/lib/games/config';
+import { refreshTheoreticalRtp } from './src/lib/analytics';
 import { randomBytes } from 'crypto';
 
 const dev = process.env.NODE_ENV !== 'production';
@@ -35,6 +36,14 @@ app.prepare().then(async () => {
     await sweepOrphanedPokerLiability();
   } catch (err) {
     console.error('[poker] startup liability sweep failed:', err);
+  }
+
+  // Recompute and persist every game's theoretical RTP from its live
+  // configuration, so the admin analytics always read the current math.
+  try {
+    await refreshTheoreticalRtp();
+  } catch (err) {
+    console.error('[analytics] startup theoretical RTP refresh failed:', err);
   }
 
   const server = http.createServer((req, res) => {
