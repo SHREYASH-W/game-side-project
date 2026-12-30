@@ -1,6 +1,3 @@
-import { redirect } from 'next/navigation';
-
-import { auth } from '@/lib/auth';
 import {
   actualRtpFromSums,
   netProfitFrom,
@@ -11,7 +8,7 @@ import {
 import { parseGameCustomConfig } from '@/lib/games/config';
 import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { prisma } from '@/lib/prisma';
-import { RiskEngine, readPotentialPayout } from '@/lib/risk';
+import { RiskEngine } from '@/lib/risk';
 import { PerformanceChart } from './PerformanceChart';
 
 // ---------------------------------------------------------------------------
@@ -114,40 +111,50 @@ async function fetchOverview() {
   return { totalWagered, totalPaidOut, houseRevenue, netProfit };
 }
 
+type BetAggRow = {
+  gameSlug: string;
+  total_wagered: bigint;
+  total_paid_out: bigint;
+  rounds: bigint;
+  largest_win: bigint;
+  largest_net_loss: bigint;
+};
+
 async function fetchRtpTable() {
-  const [configs, bets] = await Promise.all([
+  // Single aggregate query grouped by game slug — avoids a full-table scan.
+  // largest_net_loss = max(abs(amount) - payout) captures partial-payout losses
+  // (e.g. blackjack insurance/split), not just zero-payout rounds.
+  const [configs, aggRows] = await Promise.all([
     prisma.gameConfig.findMany({
       orderBy: { gameSlug: 'asc' },
       select: { gameSlug: true, customConfig: true, theoreticalRTP: true },
     }),
-    prisma.bet.findMany({
-      select: {
-        amount: true,
-        payout: true,
-        session: { select: { gameSlug: true } },
-      },
-    }),
+    prisma.$queryRaw<BetAggRow[]>`
+      SELECT
+        gs."gameSlug"                            AS "gameSlug",
+        SUM(ABS(b.amount))                       AS total_wagered,
+        SUM(b.payout)                            AS total_paid_out,
+        COUNT(*)                                 AS rounds,
+        MAX(b.payout)                            AS largest_win,
+        MAX(ABS(b.amount) - b.payout)            AS largest_net_loss
+      FROM "Bet" b
+      JOIN "GameSession" gs ON gs.id = b."sessionId"
+      GROUP BY gs."gameSlug"
+    `,
   ]);
 
-  const statsBySlug = new Map<
-    string,
-    { wagered: number; paidOut: number; rounds: number; largestWin: number; largestLoss: number }
-  >();
-
-  for (const bet of bets) {
-    const slug = bet.session.gameSlug;
-    const stats =
-      statsBySlug.get(slug) ??
-      { wagered: 0, paidOut: 0, rounds: 0, largestWin: 0, largestLoss: 0 };
-    stats.wagered += Math.abs(bet.amount);
-    stats.paidOut += bet.payout;
-    stats.rounds += 1;
-    stats.largestWin = Math.max(stats.largestWin, bet.payout);
-    if (bet.payout === 0) {
-      stats.largestLoss = Math.max(stats.largestLoss, Math.abs(bet.amount));
-    }
-    statsBySlug.set(slug, stats);
-  }
+  const statsBySlug = new Map(
+    aggRows.map((r) => [
+      r.gameSlug,
+      {
+        wagered: Number(r.total_wagered),
+        paidOut: Number(r.total_paid_out),
+        rounds: Number(r.rounds),
+        largestWin: Number(r.largest_win),
+        largestLoss: Number(r.largest_net_loss),
+      },
+    ]),
+  );
 
   return configs.map((config) => {
     const stats =
@@ -223,13 +230,12 @@ async function fetchExposure() {
     }),
   ]);
 
-  const perGame: Array<{ gameSlug: string; openExposure: number }> = [];
-  for (const config of configs) {
-    perGame.push({
+  const perGame: Array<{ gameSlug: string; openExposure: number }> = await Promise.all(
+    configs.map(async (config) => ({
       gameSlug: config.gameSlug,
       openExposure: await RiskEngine.getExposure(config.gameSlug),
-    });
-  }
+    })),
+  );
 
   return {
     perGame,
@@ -264,9 +270,6 @@ async function fetchConfigValidator() {
 // ---------------------------------------------------------------------------
 
 export default async function AnalyticsPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
-
   const [overview, rtpTable, dailyData, exposure, configValidator] = await Promise.all([
     fetchOverview(),
     fetchRtpTable(),

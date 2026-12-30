@@ -166,6 +166,7 @@ export const RiskEngine = {
    * player stacks and never cost the house a payout.
    */
   async getExposure(gameSlug: string): Promise<number> {
+    if (PLAYER_VS_PLAYER_SLUGS.has(gameSlug)) return 0;
     const bets = await prisma.bet.findMany({
       where: { session: { endedAt: null, gameSlug } },
       select: { amount: true, betData: true },
