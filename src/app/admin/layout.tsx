@@ -9,6 +9,7 @@ const NAV_LINKS = [
   { href: '/admin/players', label: 'Players' },
   { href: '/admin/games', label: 'Games' },
   { href: '/admin/financials', label: 'Financials' },
+  { href: '/admin/analytics', label: 'Analytics' },
   { href: '/admin/audit', label: 'Audit Log' },
 ];
 
