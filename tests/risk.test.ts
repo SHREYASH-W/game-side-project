@@ -5,6 +5,7 @@ import {
   computeBankroll,
   evaluateBetGate,
   readNumberSetting,
+  readPotentialPayout,
   resolveMaxPayoutExposure,
 } from '../src/lib/risk';
 
@@ -128,6 +129,24 @@ describe('evaluateBetGate', () => {
     const result = evaluateBetGate({ ...baseInputs, maxPayoutExposure: 0 });
     expect(result.allowed).toBe(false);
     expect(result.code).toBe('bet_exposure');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readPotentialPayout
+// ---------------------------------------------------------------------------
+
+describe('readPotentialPayout', () => {
+  it('uses the recorded worst-case payout so open exposure stays payout-denominated', () => {
+    expect(readPotentialPayout({ potentialPayout: 250 }, 100)).toBe(250);
+    expect(readPotentialPayout({ potentialPayout: '300' }, 100)).toBe(300);
+  });
+
+  it('falls back to the stake for rows without a usable payout record', () => {
+    expect(readPotentialPayout({}, 100)).toBe(100);
+    expect(readPotentialPayout(null, 70)).toBe(70);
+    expect(readPotentialPayout({ potentialPayout: 'garbage' }, 70)).toBe(70);
+    expect(readPotentialPayout({ potentialPayout: -5 }, 70)).toBe(70);
   });
 });
 

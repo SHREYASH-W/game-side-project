@@ -125,11 +125,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Keep the session's Bet row in step with double/split stakes.
+    // Keep the session's Bet row in step with double/split stakes, priced at
+    // the worst-case blackjack return so open-session exposure stays
+    // payout-denominated.
+    const totalStaked = gameState.playerHands.reduce((sum, hand) => sum + hand.bet, 0);
     await prisma.bet.updateMany({
       where: { sessionId, userId: user.id },
       data: {
-        amount: gameState.playerHands.reduce((sum, hand) => sum + hand.bet, 0),
+        amount: totalStaked,
+        betData: {
+          bet: totalStaked,
+          potentialPayout: Math.ceil(totalStaked * (bjConfig.blackjackPayout + 1)),
+        } as object,
       },
     });
 

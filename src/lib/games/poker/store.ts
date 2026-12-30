@@ -1,7 +1,7 @@
 import { CreditService } from '@/lib/credits';
-import { getGameConfig } from '@/lib/games/config';
+import { getGameConfig, pokerConfigSchema } from '@/lib/games/config';
 import { prisma } from '@/lib/prisma';
-import { RiskEngine } from '@/lib/risk';
+import { RiskEngine, evaluateBetGate } from '@/lib/risk';
 import { PokerTable, type Action, type ShowdownResult } from './engine';
 
 // ---------------------------------------------------------------------------
@@ -67,20 +67,66 @@ export function deleteTable(tableId: string): void {
 }
 
 // ---------------------------------------------------------------------------
-// Risk gate for socket-driven wagers
+// Risk gates for socket-driven wagers
 // ---------------------------------------------------------------------------
 
-/**
- * Runs the shared RiskEngine bet gate before any poker credits move.
- * Potential payout is priced at the stake itself: poker pots are player-vs-
- * player redistributions of already-deducted stacks, so the house's exposure
- * per wager is the wager, not a multiplied return.
- */
-async function gatePokerStake(userId: string, stake: number): Promise<void> {
+async function loadPokerConfig() {
   const config = await getGameConfig('poker');
-  const risk = await RiskEngine.checkBetAllowed(userId, 'poker', stake, config, stake);
+  const pokerConfig = pokerConfigSchema.parse(config.parsedConfig);
+  return { config, pokerConfig };
+}
+
+/**
+ * Buy-in gate. The cap is the poker schema's `maxBuyIn` (not the generic
+ * GameConfig.maxBet, which is far lower), and the balance branch is valid
+ * here because the buy-in is the only poker credit movement that leaves the
+ * player's CreditBalance.
+ */
+async function gatePokerBuyIn(userId: string, buyIn: number): Promise<void> {
+  const { pokerConfig } = await loadPokerConfig();
+  if (buyIn < pokerConfig.minBuyIn || buyIn > pokerConfig.maxBuyIn) {
+    throw new Error(
+      `Buy-in must be between ${pokerConfig.minBuyIn} and ${pokerConfig.maxBuyIn}.`,
+    );
+  }
+  const risk = await RiskEngine.checkBetAllowed(
+    userId,
+    'poker',
+    buyIn,
+    {
+      maxBet: pokerConfig.maxBuyIn,
+      payoutMultiplier: 1,
+      customConfig: { maxPayoutExposure: pokerConfig.maxPayoutExposure },
+    },
+    buyIn,
+  );
   if (!risk.allowed) {
-    throw new Error(risk.reason ?? 'Poker wager rejected by the risk engine.');
+    throw new Error(risk.reason ?? 'Poker buy-in rejected by the risk engine.');
+  }
+}
+
+/**
+ * Gate for stack-backed wagers (blinds and per-action contributions).
+ * These credits were already gated and deducted from CreditBalance at
+ * buy-in time, so the funds check runs against the seat stack the wager
+ * is actually played from — never against the drained balance. Potential
+ * payout is priced at the stake itself: poker pots are player-vs-player
+ * redistributions of already-deducted stacks, so the house's exposure per
+ * wager is the wager, not a multiplied return.
+ */
+async function gateStackBackedWager(stake: number, stackBefore: number): Promise<void> {
+  const { pokerConfig } = await loadPokerConfig();
+  const openExposure = await RiskEngine.getExposure('poker');
+  const decision = evaluateBetGate({
+    stake,
+    maxBet: pokerConfig.maxBuyIn,
+    balance: stackBefore,
+    potentialPayout: stake,
+    openExposure,
+    maxPayoutExposure: pokerConfig.maxPayoutExposure,
+  });
+  if (!decision.allowed) {
+    throw new Error(decision.reason ?? 'Poker wager rejected by the risk engine.');
   }
 }
 
@@ -94,7 +140,7 @@ export async function joinTable(
   username: string,
   buyIn: number,
 ): Promise<number> {
-  await gatePokerStake(userId, buyIn);
+  await gatePokerBuyIn(userId, buyIn);
 
   const idempotencyKey = `poker:buyin:${table.id}:${userId}`;
   await CreditService.deduct({
@@ -109,7 +155,32 @@ export async function joinTable(
 }
 
 // ---------------------------------------------------------------------------
-// Credit-integrated action (bet/call/raise)
+// Credit-integrated leave (stack refund)
+// ---------------------------------------------------------------------------
+
+/**
+ * Removes a seat and refunds the player's remaining stack to their credit
+ * balance. Without the refund the buy-in credits would be destroyed while
+ * the bankroll keeps counting them, so every leave settles the seat's live
+ * liability back into the player economy.
+ */
+export async function leaveTable(table: PokerTable, userId: string): Promise<void> {
+  const seat = table.seatFor(userId);
+  if (seat && seat.stack > 0) {
+    const seq = nextSeq(table.id, table.handNo, userId);
+    await CreditService.adjust({
+      userId,
+      amount: -seat.stack,
+      type: 'DEDUCTION',
+      reason: 'poker stack refund',
+      idempotencyKey: `poker:refund:${table.id}:${table.handNo}:${userId}:${seq}`,
+    });
+  }
+  table.leave(userId);
+}
+
+// ---------------------------------------------------------------------------
+// Action (bet/call/raise) with stack-backed risk gating
 // ---------------------------------------------------------------------------
 
 export async function actAndSettle(
@@ -118,7 +189,11 @@ export async function actAndSettle(
   action: Action,
   amount = 0,
 ): Promise<void> {
+  const seat = table.seatFor(userId);
+  if (!seat) throw new Error('Not seated at this table.');
+
   const handNo = table.handNo;
+  const stackBefore = seat.stack;
   const prevContrib = table.potContributions[userId] ?? 0;
   // Snapshot the full pot before act() so we can recover it on the fold-win
   // path, where engine.ts clears potContributions before returning.
@@ -129,20 +204,11 @@ export async function actAndSettle(
   const newContrib = table.potContributions[userId] ?? 0;
   const diff = newContrib - prevContrib;
 
+  // The wager is played from the seat stack that the buy-in already funded,
+  // so it is gated against that stack (never against the drained balance)
+  // and recorded as a Bet row so the open hand's exposure stays visible.
   if (diff > 0) {
-    const seq = nextSeq(table.id, handNo, userId);
-    const idempotencyKey = `poker:${table.id}:${handNo}:${userId}:${seq}`;
-
-    await gatePokerStake(userId, diff);
-
-    await CreditService.deduct({
-      userId,
-      amount: diff,
-      reason: `poker bet (table ${table.id} hand ${handNo})`,
-      idempotencyKey,
-    });
-
-    // Upsert Bet row for this player/hand
+    await gateStackBackedWager(diff, stackBefore);
     if (table.sessionId) {
       await upsertBet(table, userId, newContrib, handNo);
     }
@@ -157,30 +223,26 @@ export async function actAndSettle(
 }
 
 // ---------------------------------------------------------------------------
-// Hand start: create GameSession
+// Hand start: blinds gating and GameSession creation
 // ---------------------------------------------------------------------------
 
 export async function startHandWithSession(table: PokerTable): Promise<string> {
+  // Stack snapshot before blinds are posted, so the blind gate can compare
+  // each contribution against the stack that actually funds it.
+  const stacksBefore = new Map(table.activeSeats().map((seat) => [seat.userId, seat.stack]));
+
   table.startHand();
 
-  // Deduct blinds from credit service
-  // Blinds are already reflected in potContributions after startHand()
-  for (const [userId, contrib] of Object.entries(table.potContributions)) {
-    if (contrib > 0) {
-      const seq = nextSeq(table.id, table.handNo, userId);
-      const idempotencyKey = `poker:${table.id}:${table.handNo}:${userId}:${seq}`;
-      await gatePokerStake(userId, contrib);
-      await CreditService.deduct({
-        userId,
-        amount: contrib,
-        reason: `poker blind (table ${table.id} hand ${table.handNo})`,
-        idempotencyKey,
-      }).catch(() => {
-        // blind already deducted at buy-in — stack tracks internally
-        // only deduct if stack < buyIn (which means actual new spend)
-      });
-    }
-  }
+  // Close any poker session for this table that a failed or abandoned
+  // settlement left open, so stale exposure cannot accumulate forever.
+  await prisma.gameSession.updateMany({
+    where: {
+      gameSlug: 'poker',
+      endedAt: null,
+      state: { path: ['tableId'], equals: table.id },
+    },
+    data: { endedAt: new Date() },
+  });
 
   // Create a GameSession for this hand
   const session = await prisma.gameSession.create({
@@ -193,20 +255,31 @@ export async function startHandWithSession(table: PokerTable): Promise<string> {
   });
 
   table.sessionId = session.id;
+
+  // Blinds move seat stacks (already funded by gated buy-ins), so they are
+  // stack-gated and recorded as Bet rows: a blind-then-fold contributor must
+  // be visible to the risk engine's exposure for the open hand.
+  for (const [userId, contrib] of Object.entries(table.potContributions)) {
+    if (contrib > 0) {
+      await gateStackBackedWager(contrib, stacksBefore.get(userId) ?? contrib);
+      await upsertBet(table, userId, contrib, table.handNo);
+    }
+  }
+
   return session.id;
 }
 
 // ---------------------------------------------------------------------------
-// Showdown: payout winners via CreditService
+// Showdown: settle pots on stacks and close the hand's session
 // ---------------------------------------------------------------------------
 
 /**
  * @param prevPotContributions - pot contributions captured before act() ran.
  *   On the fold-win fast path, engine.ts awards the winner's in-memory stack
  *   and clears potContributions before returning, so table.showdown() would
- *   see an empty pot and produce no WIN credit.  Passing the pre-act snapshot
- *   lets settleShowdown emit the WIN credit directly without re-calling
- *   table.showdown() (which would double-credit the in-memory stack).
+ *   see an empty pot.  Passing the pre-act snapshot lets settleShowdown build
+ *   the settlement result directly without re-calling table.showdown() (which
+ *   would double-credit the in-memory stack).
  */
 async function settleShowdown(
   table: PokerTable,
@@ -242,22 +315,25 @@ async function settleShowdown(
   }
 
   for (const pot of result.pots) {
-    const share = pot.amount;
-    for (const winnerId of pot.winnerIds) {
-      const idempotencyKey = `poker:${table.id}:${table.handNo}:win:${winnerId}`;
-      await CreditService.adjust({
-        userId: winnerId,
-        amount: Math.floor(share / pot.winnerIds.length),
-        type: 'WIN',
-        reason: `poker win (table ${table.id} hand ${table.handNo})`,
-        idempotencyKey,
-      }).catch(() => {
-        // idempotent — already paid
-      });
+    const share = Math.floor(pot.amount / pot.winnerIds.length);
+    // Pots are settled on the winning seats' stacks (refunded to real
+    // credits when those players leave the table), so no WIN ledger row is
+    // written here — poker flows stay out of the bankroll profit base.
+    // Record each winner's share on their Bet row so per-game payout
+    // statistics keep reporting poker outcomes.
+    if (table.sessionId) {
+      for (const winnerId of pot.winnerIds) {
+        await prisma.bet.updateMany({
+          where: { sessionId: table.sessionId, userId: winnerId },
+          data: { payout: share },
+        });
+      }
     }
   }
 
-  // Update session outcome
+  // Close the hand's session deterministically: exposure for this hand must
+  // stop counting the moment the pot is settled, so failures propagate
+  // instead of being swallowed.
   if (table.sessionId) {
     const stillIn = table.activeSeats().filter((s) => !s.folded);
     const outcomeData = {
@@ -276,7 +352,7 @@ async function settleShowdown(
         outcome: JSON.stringify(outcomeData),
         finalBalance: stillIn.reduce((sum, s) => sum + s.stack, 0),
       },
-    }).catch(() => { /* non-critical */ });
+    });
   }
 }
 
@@ -292,6 +368,16 @@ async function upsertBet(
 ): Promise<void> {
   if (!table.sessionId) return;
 
+  // Worst-case payout for a poker wager is the wager itself (the pot the
+  // house may have to refund through a winner's stack), so the exposure
+  // recorded on the Bet row is the contribution.
+  const betData = {
+    handNo,
+    tableId: table.id,
+    contributions: totalContrib,
+    potentialPayout: totalContrib,
+  } as object;
+
   const idempotencyKey = `poker:bet:${table.id}:${handNo}:${userId}`;
 
   try {
@@ -301,7 +387,7 @@ async function upsertBet(
         where: { idempotencyKey },
         data: {
           amount: totalContrib,
-          betData: { handNo, tableId: table.id, contributions: totalContrib } as object,
+          betData,
         },
       });
     } else {
@@ -310,7 +396,7 @@ async function upsertBet(
           sessionId: table.sessionId,
           userId,
           amount: totalContrib,
-          betData: { handNo, tableId: table.id, contributions: totalContrib } as object,
+          betData,
           idempotencyKey,
         },
       });

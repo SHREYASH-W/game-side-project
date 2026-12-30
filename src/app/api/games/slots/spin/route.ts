@@ -66,13 +66,22 @@ export async function POST(request: NextRequest) {
     const { reels, payout: payoutMultiplier, jackpotHit } = spinResult;
     const payoutCredits = payoutMultiplier > 0 ? Math.floor(amount * payoutMultiplier) : 0;
 
-    // Handle jackpot pool contribution / award
+    // Handle jackpot pool contribution / award. The pool is a real liability:
+    // a jackpot hit pays the entire funded pool to the player and resets the
+    // pool to its seed, so the exposure the gate priced actually materializes.
     let jackpotAmount = 0;
-    let newJackpot = slotsConfig.jackpot.current ?? slotsConfig.jackpot.seed;
+    let newJackpot = slotsConfig.jackpot.enabled
+      ? (slotsConfig.jackpot.current ?? slotsConfig.jackpot.seed)
+      : 0;
 
     if (slotsConfig.jackpot.enabled) {
       const contribution = computeJackpotContribution(amount, slotsConfig.jackpot.contributionRate);
       newJackpot = newJackpot + contribution;
+
+      if (jackpotHit) {
+        jackpotAmount = newJackpot;
+        newJackpot = slotsConfig.jackpot.seed;
+      }
 
       await prisma.$transaction(async (tx) => {
         const currentConfig = await tx.gameConfig.findUnique({ where: { gameSlug: 'slots' } });
@@ -99,7 +108,7 @@ export async function POST(request: NextRequest) {
         sessionId,
         userId: user.id,
         amount,
-        betData: { amount },
+        betData: { amount, potentialPayout } as object,
         outcome: { reels, payout: payoutMultiplier, jackpotHit },
         payout: payoutCredits + jackpotAmount,
         idempotencyKey: `slots:bet:${idempotencyKey}`,

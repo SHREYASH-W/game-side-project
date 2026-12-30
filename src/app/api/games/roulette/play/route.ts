@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
         sessionId,
         userId: user.id,
         amount: totalStake,
-        betData: { bets } as object,
+        betData: { bets, potentialPayout } as object,
         outcome: {
           result: evaluation.result,
           color: evaluation.color,

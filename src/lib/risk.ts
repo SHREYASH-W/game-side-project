@@ -37,13 +37,23 @@ export function resolveMaxPayoutExposure(customConfig: unknown): number {
   return readNumberSetting(raw, DEFAULT_MAX_PAYOUT_EXPOSURE);
 }
 
+/**
+ * Worst-case payout recorded on a Bet row (`betData.potentialPayout`), used to
+ * keep open-session exposure payout-denominated. Falls back to the stake for
+ * rows that never recorded one.
+ */
+export function readPotentialPayout(betData: unknown, amount: number): number {
+  const raw = (betData as Record<string, unknown> | null | undefined)?.potentialPayout;
+  return readNumberSetting(raw, amount);
+}
+
 export interface BetGateInputs {
   stake: number;
   maxBet: number;
   balance: number;
   /** Worst-case credits this round can return to the player (stake × payout multiplier). */
   potentialPayout: number;
-  /** Stakes already at risk in unfinished GameSessions for the same game. */
+  /** Worst-case payout liability already recorded for open sessions of the same game. */
   openExposure: number;
   maxPayoutExposure: number;
 }
@@ -134,22 +144,31 @@ export const RiskEngine = {
   },
 
   /**
-   * Stakes currently at risk for the game: every bet placed in a
-   * GameSession that has not ended yet. Blackjack and poker sessions stay
-   * open for the duration of a hand, so their in-flight stakes count here.
+   * Outstanding payout exposure for the game: the worst-case credits the house
+   * could have to pay for bets recorded in GameSessions that have not ended
+   * yet. Every wired route records `betData.potentialPayout` (stake × the
+   * game's worst-case multiplier) on its Bet row, so concurrent stateful
+   * sessions (blackjack, poker) are priced at their payout liability, not at
+   * bare stakes.
    */
   async getExposure(gameSlug: string): Promise<number> {
-    const result = await prisma.bet.aggregate({
+    const bets = await prisma.bet.findMany({
       where: { session: { endedAt: null, gameSlug } },
-      _sum: { amount: true },
+      select: { amount: true, betData: true },
     });
-    return result._sum.amount ?? 0;
+    return bets.reduce((sum, bet) => sum + readPotentialPayout(bet.betData, bet.amount), 0);
   },
 
   /**
    * Available casino funds: the seeded reserve capital (PlatformSetting
    * `casinoReserve`) plus realized house profit from the ledger. A freshly
    * seeded platform with no play reports the reserve itself, not zero.
+   *
+   * Poker ledger rows (buy-ins, stack refunds — all recorded with a
+   * `poker`-prefixed reason) are excluded from the profit base: poker is a
+   * rake-free player-vs-player redistribution whose stacks and pots are live
+   * obligations held outside the balance, so counting those flows as realized
+   * profit would overstate the bankroll whenever a table is seated.
    */
   async getCasinoBankroll(): Promise<number> {
     const setting = await prisma.platformSetting.findUnique({ where: { key: 'casinoReserve' } });
@@ -158,7 +177,10 @@ export const RiskEngine = {
     const grouped = await prisma.creditTransaction.groupBy({
       by: ['type'],
       _sum: { amount: true },
-      where: { type: { in: ['BET', 'WIN', 'DEDUCTION', 'RESET'] } },
+      where: {
+        type: { in: ['BET', 'WIN', 'DEDUCTION', 'RESET'] },
+        reason: { not: { startsWith: 'poker' } },
+      },
     });
 
     const sumFor = (type: string): number =>

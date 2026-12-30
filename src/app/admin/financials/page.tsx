@@ -87,7 +87,7 @@ export default function FinancialsPage() {
                 <th className="text-left pb-2">Game</th>
                 <th className="text-right pb-2">Wagered</th>
                 <th className="text-right pb-2">Paid Out</th>
-                <th className="text-right pb-2">Open Exposure</th>
+                <th className="text-right pb-2">Open Payout Exposure</th>
                 <th className="text-right pb-2">House Edge</th>
               </tr>
             </thead>

@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
         sessionId,
         userId: user.id,
         amount,
-        betData: { choice, amount },
+        betData: { choice, amount, potentialPayout: Math.ceil(amount * coinConfig.payoutMultiplier) },
         outcome: { outcome, won },
         payout,
         idempotencyKey: `coinflip:bet:${idempotencyKey}`,

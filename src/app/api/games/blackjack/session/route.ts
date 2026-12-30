@@ -74,14 +74,17 @@ export async function POST(request: NextRequest) {
       data: { state: gameState as unknown as object },
     });
 
-    // Record the wager so the risk engine counts this open session's stake
-    // as outstanding exposure until the hand settles.
+    // Record the wager so the risk engine counts this open session's
+    // worst-case payout as outstanding exposure until the hand settles.
     await prisma.bet.create({
       data: {
         sessionId,
         userId: user.id,
         amount: bet,
-        betData: { bet } as object,
+        betData: {
+          bet,
+          potentialPayout: Math.ceil(bet * (bjConfig.blackjackPayout + 1)),
+        } as object,
         idempotencyKey: `bj:bet:${idempotencyKey}`,
       },
     });

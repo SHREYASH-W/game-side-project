@@ -3,7 +3,7 @@ import next from 'next';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 
 import { verify } from './src/lib/ticket';
-import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession } from './src/lib/games/poker/store';
+import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable } from './src/lib/games/poker/store';
 import { getGameConfig, pokerConfigSchema } from './src/lib/games/config';
 import { randomBytes } from 'crypto';
 
@@ -114,14 +114,20 @@ app.prepare().then(() => {
       }
     });
 
-    socket.on('table:leave', (payload: { tableId: string }) => {
-      const { tableId } = payload;
-      const table = getTable(tableId);
-      if (!table) return;
+    socket.on('table:leave', async (payload: { tableId: string }) => {
+      try {
+        const { tableId } = payload;
+        const table = getTable(tableId);
+        if (!table) return;
 
-      table.leave(socket.userId);
-      socket.leave(tableId);
-      broadcastAllSnapshots(io, table);
+        // Refunds the leaving seat's stack so bought-in credits are never
+        // destroyed, then drops the seat.
+        await leaveTable(table, socket.userId);
+        socket.leave(tableId);
+        broadcastAllSnapshots(io, table);
+      } catch (err) {
+        socket.emit('error', { message: err instanceof Error ? err.message : 'Error leaving table' });
+      }
     });
 
     socket.on('table:chat', (payload: { tableId: string; message: string }) => {

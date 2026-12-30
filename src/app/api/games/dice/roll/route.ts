@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
         sessionId,
         userId: user.id,
         amount,
-        betData: { direction, target, amount },
+        betData: { direction, target, amount, potentialPayout },
         outcome: { dice, sum, won, multiplier },
         payout,
         idempotencyKey: `dice:bet:${idempotencyKey}`,
