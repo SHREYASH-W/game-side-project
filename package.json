@@ -9,6 +9,7 @@
     "dev:socket": "tsx watch server.ts",
     "start:socket": "cross-env NODE_ENV=production tsx server.ts",
     "test": "vitest run",
+    "test:sim": "vitest run tests/simulation",
     "lint": "next lint",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
