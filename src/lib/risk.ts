@@ -4,6 +4,16 @@ export const DEFAULT_RESERVE_THRESHOLD = 10000;
 export const DEFAULT_CASINO_RESERVE = 1_000_000;
 export const DEFAULT_MAX_PAYOUT_EXPOSURE = 100000;
 
+/**
+ * Player-vs-player games. Their pots are redistributions of already-deducted
+ * player stacks, so the house has no payout liability on their wagers and
+ * they are excluded from the shared payout-exposure cap (buy-in limit and
+ * balance checks still apply). Poker ledger rows are also excluded from the
+ * bankroll profit base by their `poker`-prefixed reason — any new ledger
+ * reason for these games must keep that prefix.
+ */
+export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker']);
+
 export type BetRejectionCode = 'bet_too_large' | 'insufficient_funds' | 'bet_exposure';
 
 export interface BetGateDecision {
@@ -128,9 +138,12 @@ export const RiskEngine = {
     const worstCasePayout =
       potentialPayout ?? Math.ceil(stake * (config.payoutMultiplier ?? 1));
 
+    const isPlayerVsPlayer = PLAYER_VS_PLAYER_SLUGS.has(gameSlug);
     const [creditBalance, openExposure] = await Promise.all([
       prisma.creditBalance.findUnique({ where: { userId } }),
-      RiskEngine.getExposure(gameSlug),
+      isPlayerVsPlayer
+        ? Promise.resolve(0)
+        : RiskEngine.getExposure(gameSlug),
     ]);
 
     return evaluateBetGate({
@@ -148,8 +161,9 @@ export const RiskEngine = {
    * could have to pay for bets recorded in GameSessions that have not ended
    * yet. Every wired route records `betData.potentialPayout` (stake × the
    * game's worst-case multiplier) on its Bet row, so concurrent stateful
-   * sessions (blackjack, poker) are priced at their payout liability, not at
-   * bare stakes.
+   * sessions (blackjack) are priced at their payout liability, not at bare
+   * stakes. Player-vs-player games (poker) return 0: their pots settle on
+   * player stacks and never cost the house a payout.
    */
   async getExposure(gameSlug: string): Promise<number> {
     const bets = await prisma.bet.findMany({

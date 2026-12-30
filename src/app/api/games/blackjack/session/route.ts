@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, blackjackConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
-import { createGame, handValue } from '@/lib/games/blackjack';
+import { createGame, handValue, computeBlackjackPotentialPayout } from '@/lib/games/blackjack';
 import { startSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { RiskEngine } from '@/lib/risk';
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
       'blackjack',
       bet,
       config,
-      Math.ceil(bet * (bjConfig.blackjackPayout + 1)),
+      computeBlackjackPotentialPayout(bet, bjConfig.blackjackPayout),
     );
     if (!riskCheck.allowed) throw betGateError(riskCheck);
 
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
         amount: bet,
         betData: {
           bet,
-          potentialPayout: Math.ceil(bet * (bjConfig.blackjackPayout + 1)),
+          potentialPayout: computeBlackjackPotentialPayout(bet, bjConfig.blackjackPayout),
         } as object,
         idempotencyKey: `bj:bet:${idempotencyKey}`,
       },

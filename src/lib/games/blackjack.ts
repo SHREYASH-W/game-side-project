@@ -57,6 +57,23 @@ export function buildShoe(deckCount: number): Card[] {
 }
 
 // ---------------------------------------------------------------------------
+// Risk-engine payout pricing
+// ---------------------------------------------------------------------------
+
+/**
+ * Worst-case credits a blackjack wager of `totalStaked` can return to the
+ * player (stake plus the stake × blackjack payout on a natural). Shared by
+ * the session and action routes so the gate's pricing and the Bet row's
+ * recorded `potentialPayout` always agree across double and split.
+ */
+export function computeBlackjackPotentialPayout(
+  totalStaked: number,
+  blackjackPayout: number,
+): number {
+  return Math.ceil(totalStaked * (blackjackPayout + 1));
+}
+
+// ---------------------------------------------------------------------------
 // Hand evaluation
 // ---------------------------------------------------------------------------
 

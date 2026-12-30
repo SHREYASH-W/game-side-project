@@ -3,7 +3,7 @@ import next from 'next';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 
 import { verify } from './src/lib/ticket';
-import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable } from './src/lib/games/poker/store';
+import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable, listTables, sweepOrphanedPokerLiability } from './src/lib/games/poker/store';
 import { getGameConfig, pokerConfigSchema } from './src/lib/games/config';
 import { randomBytes } from 'crypto';
 
@@ -26,7 +26,17 @@ interface AuthSocket extends Socket {
   username: string;
 }
 
-app.prepare().then(() => {
+app.prepare().then(async () => {
+  // Poker stacks live only in process memory, so a restart strands every
+  // funded buy-in on the ledger. Sweep the residual liability back to the
+  // players before any table exists in this process (the sweep's own refund
+  // rows zero the liability out, so it can never double-pay).
+  try {
+    await sweepOrphanedPokerLiability();
+  } catch (err) {
+    console.error('[poker] startup liability sweep failed:', err);
+  }
+
   const server = http.createServer((req, res) => {
     // Socket health endpoint
     if (req.url === '/api/socket-health' && req.method === 'GET') {
@@ -146,8 +156,20 @@ app.prepare().then(() => {
       });
     });
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', async () => {
       console.log(`[socket] disconnected: ${socket.userId}`);
+      // A dropped socket must not strand the player's bought-in stack in
+      // table memory: refund every seat they hold, exactly like table:leave.
+      try {
+        for (const table of listTables()) {
+          if (table.seatFor(socket.userId)) {
+            await leaveTable(table, socket.userId);
+            broadcastAllSnapshots(io, table);
+          }
+        }
+      } catch (err) {
+        console.error('[socket] stack refund on disconnect failed:', err);
+      }
     });
   });
 

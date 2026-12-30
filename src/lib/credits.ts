@@ -160,10 +160,16 @@ export const CreditService = {
             data: { totalWagered: { increment: Math.abs(amount) } },
           });
         } else if (type === 'WIN') {
-          await tx.playerProfile.update({
-            where: { userId },
-            data: { totalWon: { increment: Math.abs(amount) } },
-          });
+          // Poker-prefixed WIN rows are stack-refund flows (reasons carrying
+          // the 'poker' prefix are excluded from the bankroll profit base and
+          // from player win statistics), so they must not inflate totalWon.
+          const isPokerLedgerRow = (reason ?? '').startsWith('poker');
+          if (!isPokerLedgerRow) {
+            await tx.playerProfile.update({
+              where: { userId },
+              data: { totalWon: { increment: Math.abs(amount) } },
+            });
+          }
         }
 
         // --- write ledger row ---

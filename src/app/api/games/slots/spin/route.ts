@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, slotsConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
-import { spin, computeJackpotContribution } from '@/lib/games/slots';
+import { spin, computeJackpotContribution, applyJackpotPool } from '@/lib/games/slots';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
-import { RiskEngine } from '@/lib/risk';
+import { RiskEngine, readNumberSetting } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
 
 const bodySchema = z.object({
@@ -68,7 +68,10 @@ export async function POST(request: NextRequest) {
 
     // Handle jackpot pool contribution / award. The pool is a real liability:
     // a jackpot hit pays the entire funded pool to the player and resets the
-    // pool to its seed, so the exposure the gate priced actually materializes.
+    // pool to its seed. The pool value is read and written inside one
+    // transaction that holds the slots GameConfig row lock, so overlapping
+    // spins serialize: contributions cannot be lost and a stale snapshot can
+    // never resurrect a pool a hit has already paid out.
     let jackpotAmount = 0;
     let newJackpot = slotsConfig.jackpot.enabled
       ? (slotsConfig.jackpot.current ?? slotsConfig.jackpot.seed)
@@ -76,29 +79,40 @@ export async function POST(request: NextRequest) {
 
     if (slotsConfig.jackpot.enabled) {
       const contribution = computeJackpotContribution(amount, slotsConfig.jackpot.contributionRate);
-      newJackpot = newJackpot + contribution;
 
-      if (jackpotHit) {
-        jackpotAmount = newJackpot;
-        newJackpot = slotsConfig.jackpot.seed;
-      }
+      const update = await prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ customConfig: unknown }[]>`
+          SELECT "customConfig" FROM "GameConfig" WHERE "gameSlug" = 'slots' FOR UPDATE
+        `;
+        const stored = (rows[0]?.customConfig as Record<string, unknown> | undefined) ?? {};
+        const storedJackpot = (stored.jackpot as Record<string, unknown> | undefined) ?? {};
+        const current = readNumberSetting(
+          storedJackpot.current,
+          slotsConfig.jackpot.seed,
+        );
 
-      await prisma.$transaction(async (tx) => {
-        const currentConfig = await tx.gameConfig.findUnique({ where: { gameSlug: 'slots' } });
-        if (currentConfig) {
-          const currentCustom = (currentConfig.customConfig as Record<string, unknown>) ?? {};
-          const currentJackpot = (currentCustom.jackpot as Record<string, unknown>) ?? {};
-          await tx.gameConfig.update({
-            where: { gameSlug: 'slots' },
-            data: {
-              customConfig: {
-                ...currentCustom,
-                jackpot: { ...currentJackpot, current: newJackpot },
-              },
-            },
-          });
-        }
+        const { poolPaid, newCurrent } = applyJackpotPool({
+          current,
+          seed: slotsConfig.jackpot.seed,
+          contribution,
+          hit: jackpotHit,
+        });
+
+        await tx.gameConfig.update({
+          where: { gameSlug: 'slots' },
+          data: {
+            customConfig: {
+              ...stored,
+              jackpot: { ...storedJackpot, current: newCurrent },
+            } as object,
+          },
+        });
+
+        return { poolPaid, newCurrent };
       });
+
+      jackpotAmount = update.poolPaid;
+      newJackpot = update.newCurrent;
     }
 
     const sessionId = await startSession('slots', user.id, betTx.previousBalance);

@@ -97,3 +97,36 @@ export function spin(config: SlotsConfig): SpinResult {
 export function computeJackpotContribution(stake: number, contributionRate: number): number {
   return Math.floor(stake * contributionRate);
 }
+
+// ---------------------------------------------------------------------------
+// Jackpot pool update (pure, applied under a row lock by the caller)
+// ---------------------------------------------------------------------------
+
+export interface JackpotPoolInput {
+  /** Funded pool read under the GameConfig row lock. */
+  current: number;
+  seed: number;
+  contribution: number;
+  hit: boolean;
+}
+
+export interface JackpotPoolUpdate {
+  /** Credits the pool pays out on this spin (0 when it did not hit). */
+  poolPaid: number;
+  /** Pool value to persist: current + contribution, or the seed after a hit. */
+  newCurrent: number;
+}
+
+/**
+ * Pure pay-and-reset rule for the jackpot pool. The caller must apply this
+ * against a `current` read while holding the GameConfig row lock and write
+ * `newCurrent` back inside the same locked transaction, so concurrent spins
+ * can neither drop contributions nor resurrect a pool a hit already paid.
+ */
+export function applyJackpotPool(input: JackpotPoolInput): JackpotPoolUpdate {
+  const funded = input.current + input.contribution;
+  if (!input.hit) {
+    return { poolPaid: 0, newCurrent: funded };
+  }
+  return { poolPaid: funded, newCurrent: input.seed };
+}

@@ -11,6 +11,7 @@ import {
   double,
   split,
   settle,
+  computeBlackjackPotentialPayout,
   type BlackjackState,
 } from '@/lib/games/blackjack';
 import { finishSession } from '@/lib/games/session';
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest) {
           'blackjack',
           extraBet,
           config,
-          Math.ceil(extraBet * (bjConfig.blackjackPayout + 1)),
+          computeBlackjackPotentialPayout(extraBet, bjConfig.blackjackPayout),
         );
         if (!doubleRisk.allowed) throw betGateError(doubleRisk);
 
@@ -108,7 +109,7 @@ export async function POST(request: NextRequest) {
           'blackjack',
           extraBet,
           config,
-          Math.ceil(extraBet * (bjConfig.blackjackPayout + 1)),
+          computeBlackjackPotentialPayout(extraBet, bjConfig.blackjackPayout),
         );
         if (!splitRisk.allowed) throw betGateError(splitRisk);
 
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
         amount: totalStaked,
         betData: {
           bet: totalStaked,
-          potentialPayout: Math.ceil(totalStaked * (bjConfig.blackjackPayout + 1)),
+          potentialPayout: computeBlackjackPotentialPayout(totalStaked, bjConfig.blackjackPayout),
         } as object,
       },
     });
