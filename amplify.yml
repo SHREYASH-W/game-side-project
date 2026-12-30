@@ -3,11 +3,10 @@ frontend:
   phases:
     preBuild:
       commands:
-        - nvm install 20
-        - nvm use 20
+        - nvm use 20 || nvm install 20
         - node --version
         - npm --version
-        - npm install --legacy-peer-deps
+        - npm ci
         - npx prisma generate
         - npx prisma migrate deploy
         - npx tsx prisma/seed.ts
