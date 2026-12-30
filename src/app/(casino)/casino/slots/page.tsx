@@ -16,8 +16,15 @@ const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
 export default function SlotsPage() {
   const { balance, setBalance } = useBalance(0);
-  const { config: gameConfig, error: gameConfigError } = useGameConfig('slots');
+  const {
+    config: gameConfig,
+    error: gameConfigError,
+    minBet: configuredMinBet,
+    maxBet: configuredMaxBet,
+  } = useGameConfig('slots');
   const { error: toastError, success: toastSuccess } = useToast();
+  const minBet = configuredMinBet ?? 1;
+  const maxBet = configuredMaxBet ?? 350;
   const [amount, setAmount] = useState(10);
   const [loading, setLoading] = useState(false);
   const [spinning, setSpinning] = useState(false);
@@ -177,8 +184,8 @@ export default function SlotsPage() {
         <BetControls
           amount={amount}
           onAmountChange={setAmount}
-          minBet={1}
-          maxBet={500}
+          minBet={minBet}
+          maxBet={maxBet}
           disabled={loading || spinning}
           onSubmit={spinSlots}
           submitLabel={spinning ? 'Spinning...' : '🎰  SPIN'}

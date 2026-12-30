@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 
 import { BetControls } from '@/components/games/BetControls';
@@ -17,10 +17,31 @@ type Direction = 'over' | 'under';
 
 export default function DicePage() {
   const { balance, setBalance } = useBalance(0);
-  const { config: gameConfig, error: gameConfigError } = useGameConfig('dice');
+  const {
+    config: gameConfig,
+    error: gameConfigError,
+    minBet: configuredMinBet,
+    maxBet: configuredMaxBet,
+  } = useGameConfig('dice');
   const { error: toastError } = useToast();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
+  const minBet = configuredMinBet ?? 100;
+  const maxBet = configuredMaxBet ?? 1000;
+  const diceSettings = (gameConfig ?? {}) as { diceCount?: number; sides?: number };
+  const diceCount = diceSettings.diceCount ?? 2;
+  const diceSides = diceSettings.sides ?? 6;
+  const minSum = diceCount;
+  const maxSum = diceCount * diceSides;
+  const targetRange = direction === 'over'
+    ? { min: minSum, max: maxSum - 1 }
+    : { min: minSum + 1, max: maxSum };
+
+  useEffect(() => {
+    if (target < targetRange.min || target > targetRange.max) {
+      setTarget(targetRange.min);
+    }
+  }, [target, targetRange.max, targetRange.min]);
   const [amount, setAmount] = useState(100);
   const [loading, setLoading] = useState(false);
   const [rolling, setRolling] = useState(false);
@@ -106,22 +127,22 @@ export default function DicePage() {
           </label>
           <input
             type="range"
-            min={2}
-            max={5}
+            min={targetRange.min}
+            max={targetRange.max}
             value={target}
             onChange={(e) => setTarget(parseInt(e.target.value))}
             className="w-full accent-gold"
           />
           <p className="mt-1 text-xs text-white/40">
-            Roll {direction} {target} on {(() => { const cfg = (gameConfig ?? {}) as { diceCount?: number; sides?: number }; return `${cfg.diceCount ?? 1}d${cfg.sides ?? 6}`; })()}
+            Roll {direction} {target} on {diceSettings.diceCount ?? 2}d{diceSettings.sides ?? 6}
           </p>
         </div>
 
         <BetControls
           amount={amount}
           onAmountChange={setAmount}
-          minBet={1}
-          maxBet={1000}
+          minBet={minBet}
+          maxBet={maxBet}
           disabled={loading || rolling}
           onSubmit={roll}
           submitLabel="Roll Dice"

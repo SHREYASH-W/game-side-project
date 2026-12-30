@@ -63,11 +63,15 @@ export async function POST(request: NextRequest) {
       });
       if (existing?.outcome) {
         const outcome = existing.outcome as { outcome: string; won: boolean };
+        const currentBalance = await prisma.creditBalance.findUnique({
+          where: { userId: user.id },
+          select: { balance: true },
+        });
         return NextResponse.json({
           outcome: outcome.outcome,
           won: outcome.won,
           payout: existing.payout,
-          newBalance: betTx.newBalance,
+          newBalance: currentBalance?.balance ?? betTx.newBalance,
           duplicate: true,
         });
       }

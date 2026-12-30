@@ -45,7 +45,17 @@ export async function POST(request: NextRequest) {
     if (totalStake < config.minBet) throw new BetTooSmallError(config.minBet);
     if (totalStake > config.maxBet) throw new BetTooLargeError(config.maxBet);
 
-    validateBets(bets as BetInput[], rouletteConfig, config.minBet, config.maxBet);
+    try {
+      validateBets(bets as BetInput[], rouletteConfig, config.minBet, config.maxBet);
+    } catch (error) {
+      return NextResponse.json(
+        {
+          error: 'invalid_bet',
+          message: error instanceof Error ? error.message : 'Invalid roulette bet.',
+        },
+        { status: 400 },
+      );
+    }
 
     // Worst-case return across the round's positions, priced with each
     // bet type's configured payout multiplier.
@@ -72,11 +82,31 @@ export async function POST(request: NextRequest) {
     });
 
     if (betTx.duplicate) {
-      const existing = await prisma.bet.findUnique({ where: { idempotencyKey: `bet:${idempotencyKey}` } });
-      if (existing?.outcome) {
-        const outcome = existing.outcome as { result: number; color: string; betResults: unknown[]; totalPayout: number };
-        return NextResponse.json({ ...outcome, newBalance: betTx.newBalance, duplicate: true });
+      const existing = await prisma.bet.findUnique({
+        where: { idempotencyKey: `bet:${idempotencyKey}` },
+      });
+      if (!existing?.outcome) {
+        // The debit already exists; never spin a second result for this key.
+        return NextResponse.json({ error: 'duplicate_request' }, { status: 409 });
       }
+
+      const outcome = existing.outcome as {
+        result: number;
+        color: string;
+        betResults: unknown[];
+        totalPayout: number;
+      };
+      const currentBalance = await prisma.creditBalance.findUnique({
+        where: { userId: user.id },
+        select: { balance: true },
+      });
+
+      return NextResponse.json({
+        ...outcome,
+        totalStake: existing.amount,
+        newBalance: currentBalance?.balance ?? betTx.newBalance,
+        duplicate: true,
+      });
     }
 
     // Pure CSPRNG spin — no forced outcome

@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect } from 'react';
+
 import { Minus, Plus, Zap } from '@/components/ui/Icons';
 
 interface BetControlsProps {
@@ -26,6 +28,11 @@ export function BetControls({
   const clamp = (v: number) => Math.max(minBet, Math.min(maxBet, v));
 
   const chips = CHIP_VALUES.filter((b) => b >= minBet && b <= maxBet);
+
+  useEffect(() => {
+    const normalized = Math.max(minBet, Math.min(maxBet, amount));
+    if (normalized !== amount) onAmountChange(normalized);
+  }, [amount, maxBet, minBet, onAmountChange]);
 
   return (
     <div className="space-y-5">

@@ -15,8 +15,15 @@ type CoinSide = 'heads' | 'tails';
 
 export default function CoinflipPage() {
   const { balance, setBalance } = useBalance(0);
-  const { config: gameConfig, error: gameConfigError } = useGameConfig('coinflip');
+  const {
+    config: gameConfig,
+    error: gameConfigError,
+    minBet: configuredMinBet,
+    maxBet: configuredMaxBet,
+  } = useGameConfig('coinflip');
   const { error: toastError } = useToast();
+  const minBet = configuredMinBet ?? 1;
+  const maxBet = configuredMaxBet ?? 1000;
   const [choice, setChoice] = useState<CoinSide>('heads');
   const [amount, setAmount] = useState(100);
   const [loading, setLoading] = useState(false);
@@ -99,8 +106,8 @@ export default function CoinflipPage() {
         <BetControls
           amount={amount}
           onAmountChange={setAmount}
-          minBet={1}
-          maxBet={1000}
+          minBet={minBet}
+          maxBet={maxBet}
           disabled={loading || flipping}
           onSubmit={flip}
           submitLabel="Flip Coin"

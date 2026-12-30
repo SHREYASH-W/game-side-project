@@ -83,6 +83,15 @@ export function cardValue(card: Card): number {
   return parseInt(card.rank, 10);
 }
 
+/** Whether this hand currently meets the game's split rule. */
+export function canSplitHand(
+  hand: Pick<PlayerHand, 'cards' | 'splitFrom'> | undefined,
+): boolean {
+  if (!hand || hand.cards.length !== 2 || hand.splitFrom !== undefined) return false;
+  const [first, second] = hand.cards;
+  return first.rank === second.rank || cardValue(first) === cardValue(second);
+}
+
 export function handValue(cards: Card[]): number {
   let total = 0;
   let aces = 0;
@@ -194,13 +203,8 @@ export function split(state: BlackjackState, handIndex: number): BlackjackState 
   const hand = state.playerHands[handIndex];
   if (!hand) throw new Error('Invalid hand index');
   if (state.phase !== 'player') throw new Error('Cannot split in this phase');
-  if (hand.cards.length !== 2) throw new Error('Can only split two-card hands');
-  if (hand.splitFrom !== undefined) throw new Error('Cannot split already-split hand');
-
-  const v1 = handValue([hand.cards[0]]);
-  const v2 = handValue([hand.cards[1]]);
-  if (v1 !== v2 && !(hand.cards[0].rank === hand.cards[1].rank)) {
-    throw new Error('Cards must have equal rank to split');
+  if (!canSplitHand(hand)) {
+    throw new Error('This hand cannot be split.');
   }
 
   const shoe = [...state.shoe];

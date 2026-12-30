@@ -57,7 +57,7 @@ const GAME_CONFIGS = [
     name: 'Slot Machine',
     entryFee: 0,
     minBet: 1,
-    maxBet: 500,
+    maxBet: 350,
     payoutMultiplier: 2,
     customConfig: {
       // Schema-shaped symbol weights and paytable; multipliers are tuned so

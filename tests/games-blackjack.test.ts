@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  canSplitHand,
   handValue,
   isNaturalBlackjack,
   isBust,
@@ -39,6 +40,29 @@ function makeState(
     currentHandIndex: 0,
   };
 }
+
+describe('canSplitHand', () => {
+  const hand = (cards: Card[], splitFrom?: number): PlayerHand => ({
+    cards,
+    bet: 10,
+    doubled: false,
+    splitFrom,
+    settled: false,
+    payout: 0,
+  });
+
+  it('allows equal-rank and equal-value pairs', () => {
+    expect(canSplitHand(hand([card('8'), card('8', 'H')]))).toBe(true);
+    expect(canSplitHand(hand([card('K'), card('Q', 'H')]))).toBe(true);
+  });
+
+  it('rejects different-value cards, non-two-card hands, and hands already split', () => {
+    expect(canSplitHand(hand([card('A'), card('10')]))).toBe(false);
+    expect(canSplitHand(hand([card('8'), card('8'), card('2')]))).toBe(false);
+    expect(canSplitHand(hand([card('8'), card('8')], 0))).toBe(false);
+    expect(canSplitHand(undefined)).toBe(false);
+  });
+});
 
 describe('handValue', () => {
   it('counts number cards at face value', () => {

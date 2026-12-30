@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, blackjackConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
-import { createGame, handValue, computeBlackjackPotentialPayout } from '@/lib/games/blackjack';
+import { canSplitHand, createGame, handValue, computeBlackjackPotentialPayout } from '@/lib/games/blackjack';
 import { startSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { RiskEngine } from '@/lib/risk';
@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
         bet: h.bet,
         doubled: h.doubled,
         value: handValue(h.cards),
+        canSplit: canSplitHand(h),
       })),
       dealerVisible: [gameState.dealerHand[0]], // only show first dealer card
       phase: gameState.phase,

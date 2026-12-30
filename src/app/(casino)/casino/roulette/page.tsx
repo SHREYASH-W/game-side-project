@@ -28,8 +28,15 @@ function getNumberColor(n: number): string {
 
 export default function RoulettePage() {
   const { balance, setBalance } = useBalance(0);
-  const { config: gameConfig, error: gameConfigError } = useGameConfig('roulette');
+  const {
+    config: gameConfig,
+    error: gameConfigError,
+    minBet: configuredMinBet,
+    maxBet: configuredMaxBet,
+  } = useGameConfig('roulette');
   const { error: toastError } = useToast();
+  const minBet = configuredMinBet ?? 1;
+  const maxBet = configuredMaxBet ?? 1000;
   const [chipAmount, setChipAmount] = useState(10);
   const [bets, setBets] = useState<BetSelection[]>([]);
   const [loading, setLoading] = useState(false);
@@ -198,7 +205,9 @@ export default function RoulettePage() {
         {/* Current bets summary */}
         {bets.length > 0 && (
           <div className="mt-4 rounded-lg border border-white/10 bg-white/5 p-3">
-            <p className="mb-2 text-sm text-white/60">Active Bets (Total: {totalStake})</p>
+            <p className="mb-2 text-sm text-white/60">
+              Active Bets (Total: {totalStake}) · Min {minBet} / Max {maxBet}
+            </p>
             <div className="flex flex-wrap gap-2">
               {bets.map((b, i) => (
                 <span key={i} className="rounded-full bg-gold/20 px-2 py-0.5 text-xs text-gold">
@@ -219,7 +228,7 @@ export default function RoulettePage() {
           </button>
           <button
             onClick={spin}
-            disabled={loading || spinning || bets.length === 0}
+            disabled={loading || spinning || bets.length === 0 || totalStake < minBet || totalStake > maxBet}
             className="flex-2 rounded-xl bg-gold px-8 py-3 font-bold text-background transition-all hover:bg-gold-light disabled:opacity-40"
           >
             SPIN ({totalStake})

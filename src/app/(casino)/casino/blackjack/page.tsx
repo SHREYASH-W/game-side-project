@@ -22,6 +22,7 @@ interface HandState {
   bet: number;
   doubled: boolean;
   value: number;
+  canSplit: boolean;
   outcome?: string;
   payout?: number;
 }
@@ -58,8 +59,15 @@ function CardDisplay({ card, hidden = false }: { card: Card; hidden?: boolean })
 
 export default function BlackjackPage() {
   const { balance, setBalance } = useBalance(0);
-  const { config: gameConfig, error: gameConfigError } = useGameConfig('blackjack');
+  const {
+    config: gameConfig,
+    error: gameConfigError,
+    minBet: configuredMinBet,
+    maxBet: configuredMaxBet,
+  } = useGameConfig('blackjack');
   const { error: toastError } = useToast();
+  const minBet = configuredMinBet ?? 1;
+  const maxBet = configuredMaxBet ?? 500;
   const [bet, setBet] = useState(25);
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -194,8 +202,9 @@ export default function BlackjackPage() {
                 <button
                   key={action}
                   onClick={() => doAction(action, hi)}
-                  disabled={loading}
-                  className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold capitalize text-gold transition-colors hover:bg-gold/20 disabled:opacity-40"
+                  disabled={loading || (action === 'split' && !hand.canSplit) || (action === 'double' && hand.cards.length !== 2)}
+                  title={action === 'split' && !hand.canSplit ? 'Split is available only for a two-card hand with matching value.' : undefined}
+                  className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold capitalize text-gold transition-colors hover:bg-gold/20 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {action}
                 </button>
@@ -220,8 +229,8 @@ export default function BlackjackPage() {
           <BetControls
             amount={bet}
             onAmountChange={setBet}
-            minBet={1}
-            maxBet={500}
+            minBet={minBet}
+            maxBet={maxBet}
             disabled={loading}
             onSubmit={startGame}
             submitLabel="Deal Cards"

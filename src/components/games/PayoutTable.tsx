@@ -426,6 +426,7 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
 
 export function useGameConfig(gameSlug: string) {
   const [config, setConfig] = useState<unknown>(null);
+  const [limits, setLimits] = useState<{ minBet: number; maxBet: number } | null>(null);
   const [error, setError] = useState<boolean>(false);
 
   useEffect(() => {
@@ -437,7 +438,17 @@ export function useGameConfig(gameSlug: string) {
         return r.json();
       })
       .then((data) => {
-        if (!cancelled) setConfig(data.parsedConfig ?? null);
+        if (!cancelled) {
+          setConfig(data.parsedConfig ?? null);
+          if (
+            Number.isInteger(data.minBet) &&
+            Number.isInteger(data.maxBet) &&
+            data.minBet > 0 &&
+            data.maxBet >= data.minBet
+          ) {
+            setLimits({ minBet: data.minBet, maxBet: data.maxBet });
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setError(true);
@@ -445,5 +456,5 @@ export function useGameConfig(gameSlug: string) {
     return () => { cancelled = true; };
   }, [gameSlug]);
 
-  return { config, error };
+  return { config, error, minBet: limits?.minBet, maxBet: limits?.maxBet };
 }

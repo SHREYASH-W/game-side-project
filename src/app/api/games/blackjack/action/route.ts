@@ -11,6 +11,7 @@ import {
   double,
   split,
   settle,
+  canSplitHand,
   computeBlackjackPotentialPayout,
   type BlackjackState,
 } from '@/lib/games/blackjack';
@@ -64,7 +65,11 @@ export async function POST(request: NextRequest) {
       throw new InvalidStateError(`Cannot perform action in phase '${gameState.phase}'.`);
     }
 
-    // Apply action
+    const hand = gameState.playerHands[handIndex];
+    if (!hand) throw new InvalidStateError('Invalid hand index.');
+
+    // Apply action. Validate and calculate double/split before charging so an
+    // invalid action can never take credits from the player.
     switch (action) {
       case 'hit':
         gameState = hit(gameState, handIndex);
@@ -73,11 +78,11 @@ export async function POST(request: NextRequest) {
         gameState = stand(gameState, handIndex);
         break;
       case 'double': {
-        // Deduct additional bet
-        const hand = gameState.playerHands[handIndex];
-        if (!hand) throw new InvalidStateError('Invalid hand index.');
-
-        const extraBet = hand.bet; // double the original bet
+        if (hand.cards.length !== 2) {
+          throw new InvalidStateError('You can double only on your first two cards.');
+        }
+        const nextState = double(gameState, handIndex);
+        const extraBet = hand.bet;
         const doubleRisk = await RiskEngine.checkBetAllowed(
           user.id,
           'blackjack',
@@ -95,14 +100,14 @@ export async function POST(request: NextRequest) {
           idempotencyKey: `bj:double:${sessionId}:${handIndex}`,
         });
 
-        gameState = double(gameState, handIndex);
+        gameState = nextState;
         break;
       }
       case 'split': {
-        const hand = gameState.playerHands[handIndex];
-        if (!hand) throw new InvalidStateError('Invalid hand index.');
-
-        // Deduct extra bet for the new split hand
+        if (!canSplitHand(hand)) {
+          throw new InvalidStateError('You can split only a two-card hand with matching value.');
+        }
+        const nextState = split(gameState, handIndex);
         const extraBet = hand.bet;
         const splitRisk = await RiskEngine.checkBetAllowed(
           user.id,
@@ -121,7 +126,7 @@ export async function POST(request: NextRequest) {
           idempotencyKey: `bj:split:${sessionId}:${handIndex}`,
         });
 
-        gameState = split(gameState, handIndex);
+        gameState = nextState;
         break;
       }
     }
@@ -188,6 +193,7 @@ export async function POST(request: NextRequest) {
           bet: h.bet,
           doubled: h.doubled,
           value: handValue(h.cards),
+          canSplit: canSplitHand(h),
           outcome: settlement.hands[i]?.outcome,
           payout: settlement.hands[i]?.payout ?? 0,
         })),
@@ -213,6 +219,7 @@ export async function POST(request: NextRequest) {
         bet: h.bet,
         doubled: h.doubled,
         value: handValue(h.cards),
+        canSplit: canSplitHand(h),
       })),
       dealerVisible: [gameState.dealerHand[0]],
     });
