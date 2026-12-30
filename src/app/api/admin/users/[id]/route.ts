@@ -5,12 +5,12 @@ import { requireAdmin } from '@/lib/session-guards';
 
 export async function GET(
   _request: NextRequest,
-  context: { params: { id: string } },
+  context: { params: Promise<{ id: string }> },
 ) {
   const guard = await requireAdmin();
   if (guard.response) return guard.response;
 
-  const { id } = context.params;
+  const { id } = await context.params;
   const user = await prisma.user.findUnique({
     where: { id },
     select: {

@@ -8,7 +8,7 @@ import { adminSetPasswordSchema } from '@/lib/validation/auth';
 
 export async function POST(
   request: NextRequest,
-  context: { params: { id: string } },
+  context: { params: Promise<{ id: string }> },
 ) {
   const csrfError = checkCsrf(request);
   if (csrfError) return csrfError;
@@ -26,7 +26,7 @@ export async function POST(
     );
   }
 
-  const { id } = context.params;
+  const { id } = await context.params;
   const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
   if (!target) {
     return NextResponse.json({ error: 'user_not_found' }, { status: 404 });

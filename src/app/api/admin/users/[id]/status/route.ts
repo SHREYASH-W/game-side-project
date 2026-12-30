@@ -25,7 +25,7 @@ const NOTIFICATION_MESSAGES: Record<string, string> = {
 
 export async function POST(
   request: NextRequest,
-  context: { params: { id: string } },
+  context: { params: Promise<{ id: string }> },
 ) {
   const csrfError = checkCsrf(request);
   if (csrfError) return csrfError;
@@ -41,7 +41,7 @@ export async function POST(
   }
 
   const { action } = parsed.data;
-  const { id } = context.params;
+  const { id } = await context.params;
 
   const target = await prisma.user.findUnique({ where: { id } });
   if (!target) {
