@@ -69,5 +69,21 @@ export async function GET(
     }),
   ]);
 
-  return NextResponse.json({ user, transactions, sessions });
+  // Keep the detail response shape aligned with /api/admin/users. The client
+  // expects numeric balance/profile totals, not Prisma's nested relation rows.
+  const player = {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    role: user.role,
+    status: user.status,
+    createdAt: user.createdAt,
+    displayName: user.profile?.displayName ?? null,
+    totalWagered: user.profile?.totalWagered ?? 0,
+    totalWon: user.profile?.totalWon ?? 0,
+    gamesPlayed: user.profile?.gamesPlayed ?? 0,
+    balance: user.balance?.balance ?? 0,
+  };
+
+  return NextResponse.json({ user: player, transactions, sessions });
 }
