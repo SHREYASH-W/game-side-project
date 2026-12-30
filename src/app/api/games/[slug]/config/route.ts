@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getGameConfig, GameDisabledError } from '@/lib/games/config';
-import { requirePlayer } from '@/lib/session-guards';
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ slug: string }> },
 ) {
-  const guard = await requirePlayer();
-  if (guard.response) return guard.response;
-
   const { slug } = await params;
 
   try {

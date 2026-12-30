@@ -166,7 +166,7 @@ function DiceTable({ config, diceConfig }: { config: unknown; diceConfig?: { tar
 const WHEEL_SLOTS = 37; // European single-zero roulette
 
 function wheelProbability(multiplier: number): string {
-  const winningSlots = Math.max(1, Math.round(WHEEL_SLOTS / multiplier));
+  const winningSlots = Math.max(1, Math.floor(WHEEL_SLOTS / multiplier));
   return `${((winningSlots / WHEEL_SLOTS) * 100).toFixed(2)}%`;
 }
 

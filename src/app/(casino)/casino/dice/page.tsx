@@ -113,7 +113,7 @@ export default function DicePage() {
             className="w-full accent-gold"
           />
           <p className="mt-1 text-xs text-white/40">
-            Roll {direction} {target} on 1d6
+            Roll {direction} {target} on {(() => { const cfg = (gameConfig ?? {}) as { diceCount?: number; sides?: number }; return `${cfg.diceCount ?? 1}d${cfg.sides ?? 6}`; })()}
           </p>
         </div>
 
