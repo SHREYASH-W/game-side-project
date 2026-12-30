@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 
 import { netProfitFrom } from '@/lib/analytics';
+import { readSessionRake } from '@/lib/risk';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/session-guards';
 
 /**
  * House-economy overview: totals come from the immutable ledger (BET/WIN
  * rows, with poker stack-refund flows excluded exactly like the bankroll
- * computation), and per-game splits come from the realized stake and payout
+ * computation), poker rake retained from settled hands is added back as
+ * house revenue, and per-game splits come from the realized stake and payout
  * recorded on Bet rows — the only source that also covers poker, whose pots
  * settle on player stacks instead of the ledger.
  */
@@ -20,7 +22,7 @@ export async function GET() {
     reason: { not: { startsWith: 'poker' } },
   };
 
-  const [wageredAgg, paidOutAgg, compsAgg, sessions] = await Promise.all([
+  const [wageredAgg, paidOutAgg, compsAgg, sessions, pokerSessions] = await Promise.all([
     prisma.creditTransaction.aggregate({
       _sum: { amount: true },
       where: { ...houseLedgerWhere, type: 'BET' },
@@ -39,11 +41,16 @@ export async function GET() {
         bets: { select: { amount: true, payout: true } },
       },
     }),
+    prisma.gameSession.findMany({
+      where: { gameSlug: 'poker' },
+      select: { outcome: true },
+    }),
   ]);
 
   const totalWagered = Math.abs(wageredAgg._sum.amount ?? 0);
   const totalPaidOut = Math.abs(paidOutAgg._sum.amount ?? 0);
-  const houseRevenue = totalWagered - totalPaidOut;
+  const pokerRake = pokerSessions.reduce((sum, s) => sum + readSessionRake(s.outcome), 0);
+  const houseRevenue = totalWagered - totalPaidOut + pokerRake;
   const comps = Math.abs(compsAgg._sum.amount ?? 0);
   const netProfit = netProfitFrom(houseRevenue, comps);
 
@@ -75,6 +82,7 @@ export async function GET() {
     houseRevenue,
     netProfit,
     comps,
+    pokerRake,
     perGame,
   });
 }

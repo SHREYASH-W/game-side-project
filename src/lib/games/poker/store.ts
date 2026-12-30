@@ -491,13 +491,14 @@ async function settleShowdown(
   if (potIsEmpty && prevPotContributions) {
     const prevTotal = Object.values(prevPotContributions).reduce((a, b) => a + b, 0);
     if (prevTotal > 0) {
-      // Fold-win path: engine already adjusted stacks.  Build the result
-      // directly from prevPotContributions without touching stacks again.
+      // Fold-win path: engine already adjusted stacks (pot minus rake).
+      // Build the result directly from prevPotContributions without touching
+      // stacks again; the engine recorded the hand's rake on `handRake`.
       const stillIn = table.activeSeats().filter((s) => !s.folded);
       const winnerId = stillIn[0]?.userId;
       result = {
         pots: winnerId
-          ? [{ amount: prevTotal, winnerIds: [winnerId], contribution: prevTotal }]
+          ? [{ amount: prevTotal, rake: table.handRake, winnerIds: [winnerId], contribution: prevTotal }]
           : [],
         handRanks: {},
       };
@@ -510,12 +511,15 @@ async function settleShowdown(
   }
 
   for (const pot of result.pots) {
-    const share = Math.floor(pot.amount / pot.winnerIds.length);
+    // Winners share the pot net of the transparent table rake.
+    const net = pot.amount - pot.rake;
+    const share = Math.floor(net / pot.winnerIds.length);
     // Pots are settled on the winning seats' stacks (refunded to real
     // credits when those players leave the table), so no WIN ledger row is
-    // written here — poker flows stay out of the bankroll profit base.
+    // written here — poker flows stay out of the bankroll profit base, and
+    // the rake itself is booked through the hand's session outcome below.
     // Record each winner's share on their Bet row so per-game payout
-    // statistics keep reporting poker outcomes.
+    // statistics keep reporting poker outcomes net of rake.
     if (table.sessionId) {
       for (const winnerId of pot.winnerIds) {
         await prisma.bet.updateMany({
@@ -533,6 +537,7 @@ async function settleShowdown(
     const stillIn = table.activeSeats().filter((s) => !s.folded);
     const outcomeData = {
       handNo: table.handNo,
+      rake: table.handRake,
       pots: result.pots,
       handRanks: Object.fromEntries(
         Object.entries(result.handRanks).map(([pid, hr]) => [pid, hr]),

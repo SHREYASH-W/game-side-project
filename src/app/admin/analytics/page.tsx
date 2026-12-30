@@ -8,7 +8,7 @@ import {
 import { parseGameCustomConfig } from '@/lib/games/config';
 import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { prisma } from '@/lib/prisma';
-import { RiskEngine } from '@/lib/risk';
+import { readSessionRake, RiskEngine } from '@/lib/risk';
 import { PerformanceChart } from './PerformanceChart';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ async function fetchOverview() {
     reason: { not: { startsWith: EXCLUDED_LEDGER_REASON_PREFIX } },
   };
 
-  const [wageredAgg, paidOutAgg, compsAgg] = await Promise.all([
+  const [wageredAgg, paidOutAgg, compsAgg, pokerSessions] = await Promise.all([
     prisma.creditTransaction.aggregate({
       _sum: { amount: true },
       where: { ...houseLedgerBase, type: 'BET' },
@@ -100,15 +100,20 @@ async function fetchOverview() {
       _sum: { amount: true },
       where: { ...houseLedgerBase, type: 'BONUS' },
     }),
+    prisma.gameSession.findMany({
+      where: { gameSlug: 'poker' },
+      select: { outcome: true },
+    }),
   ]);
 
   const totalWagered = Math.abs(wageredAgg._sum.amount ?? 0);
   const totalPaidOut = Math.abs(paidOutAgg._sum.amount ?? 0);
-  const houseRevenue = totalWagered - totalPaidOut;
+  const pokerRake = pokerSessions.reduce((sum, s) => sum + readSessionRake(s.outcome), 0);
+  const houseRevenue = totalWagered - totalPaidOut + pokerRake;
   const comps = Math.abs(compsAgg._sum.amount ?? 0);
   const netProfit = netProfitFrom(houseRevenue, comps);
 
-  return { totalWagered, totalPaidOut, houseRevenue, netProfit };
+  return { totalWagered, totalPaidOut, houseRevenue, netProfit, pokerRake };
 }
 
 type BetAggRow = {
@@ -305,9 +310,15 @@ export default async function AnalyticsPage() {
           label="House Revenue"
           value={fmt(overview.houseRevenue)}
           sub={
-            overview.totalWagered > 0
-              ? `${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`
-              : undefined
+            overview.pokerRake > 0
+              ? `incl. poker rake ${fmt(overview.pokerRake)}${
+                  overview.totalWagered > 0
+                    ? ` · ${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`
+                    : ''
+                }`
+              : overview.totalWagered > 0
+                ? `${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`
+                : undefined
           }
         />
         <MetricCard

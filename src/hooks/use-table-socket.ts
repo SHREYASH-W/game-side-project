@@ -27,6 +27,10 @@ export interface PokerTableState {
   dealerButton: number;
   actedSet: string[];
   handNo: number;
+  /** Transparent table rake configuration and rake taken from this hand. */
+  rakePercent?: number;
+  rakeCap?: number;
+  handRake?: number;
 }
 
 interface PlayerSnapshot {

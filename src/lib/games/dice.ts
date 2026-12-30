@@ -70,8 +70,10 @@ export function computeMultiplier(
   const fairMultiplier = 1 / probability;
   const houseMultiplier = fairMultiplier * (1 - houseEdge);
 
-  // Floor to 2 decimal places, minimum 1.01
-  return Math.max(1.01, Math.floor(houseMultiplier * 100) / 100);
+  // Floor to 3 decimal places (house-safe: never rounds the multiplier up),
+  // minimum 1.01. Three decimals keep the displayed multiplier within 0.001
+  // of the exact house-adjusted payout for every probability.
+  return Math.max(1.01, Math.floor(houseMultiplier * 1000) / 1000);
 }
 
 // ---------------------------------------------------------------------------

@@ -18,7 +18,7 @@ export default function CoinflipPage() {
   const { config: gameConfig, error: gameConfigError } = useGameConfig('coinflip');
   const { error: toastError } = useToast();
   const [choice, setChoice] = useState<CoinSide>('heads');
-  const [amount, setAmount] = useState(10);
+  const [amount, setAmount] = useState(100);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{ outcome: CoinSide; won: boolean; payout: number } | null>(null);
   const [flipping, setFlipping] = useState(false);

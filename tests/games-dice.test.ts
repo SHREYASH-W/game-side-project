@@ -36,6 +36,17 @@ describe('computeMultiplier', () => {
     }
   });
 
+  it('floors the multiplier to 3 decimal places, house-safe', () => {
+    // over-1 on 1d6: fair 1.2 × 0.98 = 1.176 exactly — no flooring loss.
+    expect(computeMultiplier(1, 6, 'over', 1, 0.02)).toBe(1.176);
+    // over-3 on 1d6: fair 2 × 0.98 = 1.96 exactly.
+    expect(computeMultiplier(1, 6, 'over', 3, 0.02)).toBe(1.96);
+    // over-5 on 1d6: fair 6 × 0.98 = 5.88 exactly.
+    expect(computeMultiplier(1, 6, 'over', 5, 0.02)).toBe(5.88);
+    // under-6 on 1d6 (p = 5/6) mirrors the over-1 multiplier.
+    expect(computeMultiplier(1, 6, 'under', 6, 0.02)).toBe(1.176);
+  });
+
   it('higher probability bet has lower multiplier', () => {
     // over 1 (5/6 chance) should have lower multiplier than over 5 (1/6 chance)
     const easyMult = computeMultiplier(1, 6, 'over', 1, 0.02);

@@ -21,7 +21,7 @@ export default function DicePage() {
   const { error: toastError } = useToast();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
-  const [amount, setAmount] = useState(10);
+  const [amount, setAmount] = useState(100);
   const [loading, setLoading] = useState(false);
   const [rolling, setRolling] = useState(false);
   const [result, setResult] = useState<{ dice: number[]; sum: number; won: boolean; payout: number; multiplier: number } | null>(null);

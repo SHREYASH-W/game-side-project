@@ -48,6 +48,11 @@ export interface PokerTableState {
   actedSet: string[];
   handNo: number;
   sessionId?: string;
+  /** Transparent table rake configuration and the rake taken from the
+   *  current hand's pots so far. */
+  rakePercent: number;
+  rakeCap: number;
+  handRake: number;
 }
 
 export interface PlayerSnapshot {
@@ -99,9 +104,13 @@ export class PokerTable {
   actedSet: string[];
   handNo: number;
   sessionId?: string;
+  /** Rake actually retained by the house from the current hand's pots. */
+  handRake: number;
 
   private smallBlind: number;
   private bigBlind: number;
+  private rakePercent: number;
+  private rakeCap: number;
   private shuffleFn: ShuffleFn;
 
   constructor(opts: {
@@ -112,6 +121,8 @@ export class PokerTable {
     maxSeats: number;
     smallBlind: number;
     bigBlind: number;
+    rakePercent?: number;
+    rakeCap?: number;
     shuffleFn?: ShuffleFn;
   }) {
     this.id = opts.id;
@@ -121,6 +132,8 @@ export class PokerTable {
     this.maxSeats = opts.maxSeats;
     this.smallBlind = opts.smallBlind;
     this.bigBlind = opts.bigBlind;
+    this.rakePercent = opts.rakePercent ?? 0;
+    this.rakeCap = opts.rakeCap ?? 0;
     this.shuffleFn = opts.shuffleFn ?? fisherYatesShuffleSecure;
 
     this.seats = new Array(opts.maxSeats).fill(null);
@@ -134,6 +147,7 @@ export class PokerTable {
     this.dealerButton = -1;
     this.actedSet = [];
     this.handNo = 0;
+    this.handRake = 0;
   }
 
   // -------------------------------------------------------------------------
@@ -184,6 +198,7 @@ export class PokerTable {
     this.phase = 'preflop';
     this.community = [];
     this.potContributions = {};
+    this.handRake = 0;
     this.actedSet = [];
     this.currentBet = 0;
     this.minRaise = this.bigBlind;
@@ -304,9 +319,10 @@ export class PokerTable {
     // Check if only one player remains (everyone else folded)
     const remaining = this.activeSeats().filter((s) => !s.folded);
     if (remaining.length === 1) {
-      // Award pot to the last player standing
+      // Award the pot minus the transparent table rake to the last player standing
       const pot = Object.values(this.potContributions).reduce((a, b) => a + b, 0);
-      remaining[0].stack += pot;
+      const rake = this.takeRake(pot);
+      remaining[0].stack += pot - rake;
       this.potContributions = {};
       this.phase = 'showdown';
       return;
@@ -403,9 +419,10 @@ export class PokerTable {
 
     if (stillIn.length === 1) {
       const pot = Object.values(this.potContributions).reduce((a, b) => a + b, 0);
-      stillIn[0].stack += pot;
+      const rake = this.takeRake(pot);
+      stillIn[0].stack += pot - rake;
       const result: ShowdownResult = {
-        pots: [{ amount: pot, winnerIds: [stillIn[0].userId], contribution: pot }],
+        pots: [{ amount: pot, rake, winnerIds: [stillIn[0].userId], contribution: pot }],
         handRanks: {},
       };
       this.potContributions = {};
@@ -422,7 +439,7 @@ export class PokerTable {
     }
 
     // Award each pot
-    const awardedPots: { amount: number; winnerIds: string[]; contribution: number }[] = [];
+    const awardedPots: { amount: number; rake: number; winnerIds: string[]; contribution: number }[] = [];
 
     for (const pot of pots) {
       const eligible = pot.eligiblePlayers;
@@ -439,20 +456,38 @@ export class PokerTable {
         if (r && compareHands(r, best) === 0) potWinners.push(pid);
       }
 
-      const share = Math.floor(pot.amount / potWinners.length);
-      const remainder = pot.amount - share * potWinners.length;
+      const rake = this.takeRake(pot.amount);
+      const net = pot.amount - rake;
+      const share = Math.floor(net / potWinners.length);
+      const remainder = net - share * potWinners.length;
 
       for (let i = 0; i < potWinners.length; i++) {
         const seat = this.seatFor(potWinners[i]);
         if (seat) seat.stack += share + (i === 0 ? remainder : 0);
       }
 
-      awardedPots.push({ amount: pot.amount, winnerIds: potWinners, contribution: pot.cap });
+      awardedPots.push({ amount: pot.amount, rake, winnerIds: potWinners, contribution: pot.cap });
     }
 
     this.potContributions = {};
 
     return { pots: awardedPots, handRanks };
+  }
+
+  // -------------------------------------------------------------------------
+  // Rake
+  // -------------------------------------------------------------------------
+
+  /**
+   * Whole-credit rake retained by the house from a pot:
+   * min(floor(pot × rakePercent), rakeCap). The rake is accumulated on
+   * `handRake` so settlement can record it exactly once per hand.
+   */
+  private takeRake(pot: number): number {
+    if (pot <= 0 || this.rakePercent <= 0) return 0;
+    const rake = Math.min(Math.floor(pot * this.rakePercent), this.rakeCap);
+    this.handRake += rake;
+    return rake;
   }
 
   // -------------------------------------------------------------------------
@@ -493,6 +528,9 @@ export class PokerTable {
         actedSet: this.actedSet,
         handNo: this.handNo,
         sessionId: this.sessionId,
+        rakePercent: this.rakePercent,
+        rakeCap: this.rakeCap,
+        handRake: this.handRake,
       },
     };
   }
@@ -553,6 +591,9 @@ export class PokerTable {
       actedSet: this.actedSet,
       handNo: this.handNo,
       sessionId: this.sessionId,
+      rakePercent: this.rakePercent,
+      rakeCap: this.rakeCap,
+      handRake: this.handRake,
     };
   }
 }
@@ -598,6 +639,6 @@ function computeSidePots(
 // ---------------------------------------------------------------------------
 
 export interface ShowdownResult {
-  pots: { amount: number; winnerIds: string[]; contribution: number }[];
+  pots: { amount: number; rake: number; winnerIds: string[]; contribution: number }[];
   handRanks: Record<string, import('./evaluator').HandRank>;
 }

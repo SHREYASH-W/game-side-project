@@ -100,6 +100,10 @@ export const pokerConfigSchema = z.object({
   maxSeats: z.number().int().min(2).max(9).default(6),
   minBuyIn: z.number().int().positive().default(100),
   maxBuyIn: z.number().int().positive().default(10000),
+  // Transparent table rake: percentage of each pot the house retains, capped
+  // per pot so large pots never pay an uncapped fee.
+  rakePercent: z.number().min(0).max(0.2).default(0.05),
+  rakeCap: z.number().int().nonnegative().default(50),
   maxPayoutExposure: z.number().int().nonnegative().default(100000),
 });
 

@@ -275,3 +275,118 @@ describe('PokerTable — snapshot', () => {
     expect(bobSeat?.holeCards).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// transparent table rake
+// ---------------------------------------------------------------------------
+
+function makeRakedTable(rakePercent: number, rakeCap: number): PokerTable {
+  tableRakeCounter += 1;
+  return new PokerTable({
+    id: `rake-table-${tableRakeCounter}`,
+    name: 'Raked',
+    isPrivate: false,
+    maxSeats: 6,
+    smallBlind: 5,
+    bigBlind: 10,
+    rakePercent,
+    rakeCap,
+    shuffleFn: <T>(arr: T[]) => arr.slice(),
+  });
+}
+
+let tableRakeCounter = 0;
+
+describe('PokerTable — transparent rake', () => {
+  it('retains floor(pot × rakePercent) from an uncontested pot', () => {
+    const table = makeRakedTable(0.05, 50);
+    table.join('alice', 'Alice', 1000);
+    table.join('bob', 'Bob', 1000);
+    table.startHand();
+
+    const cp = currentSeat(table);
+    const pot = Object.values(table.potContributions).reduce((a, b) => a + b, 0);
+    const other = table.activeSeats().find((s) => s.userId !== cp.userId)!;
+    const otherStackBefore = other.stack;
+
+    table.act(cp.userId, 'fold');
+
+    const rake = Math.min(Math.floor(pot * 0.05), 50);
+    expect(table.handRake).toBe(rake);
+    expect(table.seatFor(other.userId)!.stack).toBe(otherStackBefore + pot - rake);
+  });
+
+  it('splits a contested pot net of rake, conserving stacks minus the rake', () => {
+    const table = makeRakedTable(0.05, 50);
+    table.join('alice', 'Alice', 1000);
+    table.join('bob', 'Bob', 1000);
+    table.startHand();
+
+    const totalStart =
+      table.activeSeats().reduce((s, seat) => s + seat.stack, 0) +
+      Object.values(table.potContributions).reduce((a, b) => a + b, 0);
+
+    let iters = 0;
+    while (table.phase !== 'showdown' && iters < 100) {
+      iters++;
+      const cp = currentSeat(table);
+      const contrib = table.potContributions[cp.userId] ?? 0;
+      const callAmt = table.currentBet - contrib;
+      if (callAmt > 0 && cp.stack > 0) table.act(cp.userId, 'call');
+      else if (table.currentBet === 0) table.act(cp.userId, 'bet', 1000);
+      else table.act(cp.userId, 'check');
+    }
+
+    const totalEnd = table.activeSeats().reduce((s, seat) => s + seat.stack, 0);
+    // The only credits leaving the table economy are the retained rake.
+    expect(totalEnd).toBe(totalStart - table.handRake);
+    expect(table.handRake).toBeGreaterThan(0);
+  });
+
+  it('caps the rake per pot', () => {
+    const table = makeRakedTable(0.05, 2);
+    table.join('alice', 'Alice', 10_000);
+    table.join('bob', 'Bob', 10_000);
+    table.startHand();
+
+    // Drive a large pot: current player raises to 1000, other calls.
+    let iters = 0;
+    while (table.phase !== 'showdown' && iters < 100) {
+      iters++;
+      const cp = currentSeat(table);
+      const contrib = table.potContributions[cp.userId] ?? 0;
+      const callAmt = table.currentBet - contrib;
+      if (callAmt > 0 && cp.stack > 0) table.act(cp.userId, 'call');
+      else if (table.currentBet === 0) table.act(cp.userId, 'bet', 1000);
+      else table.act(cp.userId, 'check');
+    }
+
+    expect(table.phase).toBe('showdown');
+    expect(table.handRake).toBe(2); // cap beats the 5% percentage
+  });
+
+  it('keeps pots rake-free when the configured rate is zero', () => {
+    const table = makeRakedTable(0, 50);
+    table.join('alice', 'Alice', 1000);
+    table.join('bob', 'Bob', 1000);
+    table.startHand();
+
+    const cp = currentSeat(table);
+    const pot = Object.values(table.potContributions).reduce((a, b) => a + b, 0);
+    const other = table.activeSeats().find((s) => s.userId !== cp.userId)!;
+    const otherStackBefore = other.stack;
+
+    table.act(cp.userId, 'fold');
+
+    expect(table.handRake).toBe(0);
+    expect(table.seatFor(other.userId)!.stack).toBe(otherStackBefore + pot);
+  });
+
+  it('exposes the rake configuration in player snapshots', () => {
+    const table = makeRakedTable(0.05, 50);
+    const snap = table.snapshot('alice');
+    expect(snap.tableState.rakePercent).toBe(0.05);
+    expect(snap.tableState.rakeCap).toBe(50);
+    expect(snap.tableState.handRake).toBe(0);
+  });
+});

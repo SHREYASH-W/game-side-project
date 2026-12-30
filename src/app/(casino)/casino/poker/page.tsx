@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
+
 interface TableInfo {
   id: string;
   name: string;
@@ -13,6 +15,7 @@ interface TableInfo {
 
 export default function PokerLobbyPage() {
   const router = useRouter();
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('poker');
   const [tables, setTables] = useState<TableInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
@@ -98,6 +101,9 @@ export default function PokerLobbyPage() {
           {error}
         </div>
       )}
+
+      {/* Transparent rake and blinds information */}
+      <PayoutTable gameSlug="poker" config={gameConfig} configError={gameConfigError} />
 
       {/* Public tables */}
       <div className="glass-panel border-gold/20 p-6">

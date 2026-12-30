@@ -8,8 +8,9 @@ import { requireAdmin } from '@/lib/session-guards';
 /**
  * Pure-math simulation report: the theoretical RTP the engine derives from
  * each game's current parsed configuration, with no database writes. The
- * derived house edge is 1 − RTP for every game except poker, whose rake
- * model keeps outcome RTP at 1.0.
+ * derived house edge is 1 − RTP for every game; for poker that edge is the
+ * configured table rake rate, since hands themselves pay out fairly and the
+ * house keeps only the capped rake.
  */
 export async function GET() {
   const guard = await requireAdmin();

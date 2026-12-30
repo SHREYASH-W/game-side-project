@@ -87,7 +87,9 @@ const GAME_CONFIGS = [
     gameSlug: 'dice',
     name: 'Dice',
     entryFee: 0,
-    minBet: 1,
+    // Integer-credit payout flooring loses up to one credit per winning roll,
+    // so the minimum stake keeps that artifact inside ~1% of realized RTP.
+    minBet: 100,
     maxBet: 1000,
     payoutMultiplier: 2,
     customConfig: {
@@ -101,7 +103,9 @@ const GAME_CONFIGS = [
     gameSlug: 'coinflip',
     name: 'Coin Flip',
     entryFee: 0,
-    minBet: 1,
+    // The 1.96× multiplier pays exactly at stakes that are multiples of 25;
+    // a 100-credit floor keeps integer rounding inside ~0.5% of realized RTP.
+    minBet: 100,
     maxBet: 1000,
     payoutMultiplier: 1.96,
     customConfig: {
@@ -123,6 +127,8 @@ const GAME_CONFIGS = [
       maxSeats: 6,
       minBuyIn: 100,
       maxBuyIn: 10000,
+      rakePercent: 0.05,
+      rakeCap: 50,
       maxPayoutExposure: 100000,
     },
   },

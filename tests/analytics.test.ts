@@ -13,6 +13,7 @@ import { calculateTheoreticalRTP } from '../src/lib/games/engine';
 import {
   coinflipConfigSchema,
   diceConfigSchema,
+  pokerConfigSchema,
   slotsConfigSchema,
 } from '../src/lib/games/config';
 
@@ -119,7 +120,7 @@ describe('calculateTheoreticalRTP', () => {
     expect(calculateTheoreticalRTP('roulette', {})).toBeCloseTo(36 / 37, 10);
     expect(calculateTheoreticalRTP('coinflip', coinflipConfigSchema.parse({}))).toBeCloseTo(0.98, 10);
     expect(calculateTheoreticalRTP('dice', diceConfigSchema.parse({}))).toBeCloseTo(0.98, 10);
-    expect(calculateTheoreticalRTP('poker', {})).toBe(1);
+    expect(calculateTheoreticalRTP('poker', pokerConfigSchema.parse({}))).toBeCloseTo(0.95, 10);
   });
 
   it('derives the slots RTP from symbol weights and the paytable', () => {
@@ -145,7 +146,7 @@ describe('refreshTheoreticalRtp', () => {
       { gameSlug: 'blackjack', theoreticalRTP: 0.9951 },
       { gameSlug: 'coinflip', theoreticalRTP: 0.98 },
       { gameSlug: 'dice', theoreticalRTP: 0.98 },
-      { gameSlug: 'poker', theoreticalRTP: 1 },
+      { gameSlug: 'poker', theoreticalRTP: 0.95 },
       { gameSlug: 'roulette', theoreticalRTP: 0.973 },
       { gameSlug: 'slots', theoreticalRTP: 0.9595 },
     ]);

@@ -123,6 +123,15 @@ function SeatDisplay({
 }
 
 // ---------------------------------------------------------------------------
+// Rake transparency helpers
+// ---------------------------------------------------------------------------
+
+function phaseRakeLabel(tableState: { phase?: string; handRake?: number }): string {
+  if (tableState.phase !== 'showdown' || !tableState.handRake) return '';
+  return ` · last hand rake: ${tableState.handRake} cr`;
+}
+
+// ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
 
@@ -201,6 +210,13 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           <p className="text-sm text-white/50 capitalize">
             {tableState?.phase ?? 'waiting'} · Hand #{tableState?.handNo ?? 0}
           </p>
+          {typeof tableState?.rakePercent === 'number' && (
+            <p className="text-xs text-white/40">
+              Table rake: {(tableState.rakePercent * 100).toFixed(1)}% of pot · max{' '}
+              {tableState.rakeCap ?? 0} cr
+              {phaseRakeLabel(tableState)}
+            </p>
+          )}
         </div>
         <div className="flex gap-3">
           <button

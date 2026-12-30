@@ -37,6 +37,13 @@ interface BlackjackParsed {
   blackjackPayout: number;
 }
 
+interface PokerParsed {
+  smallBlind: number;
+  bigBlind: number;
+  rakePercent: number;
+  rakeCap: number;
+}
+
 // ---------------------------------------------------------------------------
 // Helper to safely cast config
 // ---------------------------------------------------------------------------
@@ -83,6 +90,16 @@ function asBlackjack(c: unknown): BlackjackParsed {
     deckCount: cfg.deckCount ?? 6,
     dealerStandsOn: cfg.dealerStandsOn ?? 17,
     blackjackPayout: cfg.blackjackPayout ?? 1.5,
+  };
+}
+
+function asPoker(c: unknown): PokerParsed {
+  const cfg = (c ?? {}) as Partial<PokerParsed>;
+  return {
+    smallBlind: cfg.smallBlind ?? 5,
+    bigBlind: cfg.bigBlind ?? 10,
+    rakePercent: cfg.rakePercent ?? 0.05,
+    rakeCap: cfg.rakeCap ?? 50,
   };
 }
 
@@ -293,6 +310,17 @@ function BlackjackTable({ config }: { config: unknown }) {
   );
 }
 
+function PokerTable({ config }: { config: unknown }) {
+  const { smallBlind, bigBlind, rakePercent, rakeCap } = asPoker(config);
+  const rows = [
+    { label: 'Blinds', value: `${smallBlind} / ${bigBlind}` },
+    { label: 'Table rake', value: `${(rakePercent * 100).toFixed(1)}% of each pot` },
+    { label: 'Maximum rake per pot', value: `${rakeCap} cr` },
+    { label: 'Card fairness', value: 'Fair shuffle — house earns rake only' },
+  ];
+  return <SimpleTable rows={rows} />;
+}
+
 // ---------------------------------------------------------------------------
 // Shared simple 2-column table
 // ---------------------------------------------------------------------------
@@ -347,6 +375,8 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
         return <SlotsTable config={config} />;
       case 'blackjack':
         return <BlackjackTable config={config} />;
+      case 'poker':
+        return <PokerTable config={config} />;
       default:
         return <p className="text-sm text-white/50">No payout table available for this game.</p>;
     }

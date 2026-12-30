@@ -72,6 +72,8 @@ export async function POST(request: NextRequest) {
       maxSeats: pokerConfig.maxSeats,
       smallBlind: pokerConfig.smallBlind,
       bigBlind: pokerConfig.bigBlind,
+      rakePercent: pokerConfig.rakePercent,
+      rakeCap: pokerConfig.rakeCap,
     });
 
     return NextResponse.json({

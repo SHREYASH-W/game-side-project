@@ -10,7 +10,8 @@ export const DEFAULT_MAX_PAYOUT_EXPOSURE = 100000;
  * they are excluded from the shared payout-exposure cap (buy-in limit and
  * balance checks still apply). Poker ledger rows are also excluded from the
  * bankroll profit base by their `poker`-prefixed reason — any new ledger
- * reason for these games must keep that prefix.
+ * reason for these games must keep that prefix. Poker's rake revenue is
+ * booked separately from settled session outcomes, never through the ledger.
  */
 export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker']);
 
@@ -57,6 +58,12 @@ export function readPotentialPayout(betData: unknown, amount: number): number {
   return readNumberSetting(raw, amount);
 }
 
+/** Reads `outcome.rake` from a settled poker GameSession (JSON outcome column). */
+export function readSessionRake(outcome: unknown): number {
+  const raw = (outcome as Record<string, unknown> | null | undefined)?.rake;
+  return readNumberSetting(raw, 0);
+}
+
 export interface BetGateInputs {
   stake: number;
   maxBet: number;
@@ -98,6 +105,9 @@ export interface BankrollTotals {
   winSum: number;
   deductionSum: number;
   resetSum: number;
+  /** Poker rake retained by the house across settled hands. Poker pot flows
+   *  are excluded from the ledger sums above, so rake is added explicitly. */
+  pokerRakeSum?: number;
 }
 
 /**
@@ -107,7 +117,8 @@ export interface BankrollTotals {
  */
 export function computeBankroll(totals: BankrollTotals): number {
   const realizedProfit =
-    -totals.betSum - totals.winSum - totals.deductionSum - totals.resetSum;
+    -totals.betSum - totals.winSum - totals.deductionSum - totals.resetSum +
+    (totals.pokerRakeSum ?? 0);
   return Math.round(totals.reserve + realizedProfit);
 }
 
@@ -180,26 +191,38 @@ export const RiskEngine = {
    * seeded platform with no play reports the reserve itself, not zero.
    *
    * Poker ledger rows (buy-ins, stack refunds — all recorded with a
-   * `poker`-prefixed reason) are excluded from the profit base: poker is a
-   * rake-free player-vs-player redistribution whose stacks and pots are live
-   * obligations held outside the balance, so counting those flows as realized
-   * profit would overstate the bankroll whenever a table is seated.
+   * `poker`-prefixed reason) are excluded from the profit base: pot flows
+   * are live player-liability obligations held outside the balance, so
+   * counting them as realized profit would overstate the bankroll whenever a
+   * table is seated. The rake each settled hand retains is house revenue, so
+   * it is added back from the `rake` field of settled poker session outcomes.
    */
   async getCasinoBankroll(): Promise<number> {
     const setting = await prisma.platformSetting.findUnique({ where: { key: 'casinoReserve' } });
     const reserve = readNumberSetting(setting?.value, DEFAULT_CASINO_RESERVE);
 
-    const grouped = await prisma.creditTransaction.groupBy({
-      by: ['type'],
-      _sum: { amount: true },
-      where: {
-        type: { in: ['BET', 'WIN', 'DEDUCTION', 'RESET'] },
-        reason: { not: { startsWith: 'poker' } },
-      },
-    });
+    const [grouped, pokerSessions] = await Promise.all([
+      prisma.creditTransaction.groupBy({
+        by: ['type'],
+        _sum: { amount: true },
+        where: {
+          type: { in: ['BET', 'WIN', 'DEDUCTION', 'RESET'] },
+          reason: { not: { startsWith: 'poker' } },
+        },
+      }),
+      prisma.gameSession.findMany({
+        where: { gameSlug: 'poker' },
+        select: { outcome: true },
+      }),
+    ]);
 
     const sumFor = (type: string): number =>
       grouped.find((row) => row.type === type)?._sum.amount ?? 0;
+
+    const pokerRakeSum = pokerSessions.reduce(
+      (sum, session) => sum + readSessionRake(session.outcome),
+      0,
+    );
 
     return computeBankroll({
       reserve,
@@ -207,6 +230,7 @@ export const RiskEngine = {
       winSum: sumFor('WIN'),
       deductionSum: sumFor('DEDUCTION'),
       resetSum: sumFor('RESET'),
+      pokerRakeSum,
     });
   },
 

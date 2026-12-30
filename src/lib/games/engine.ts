@@ -199,19 +199,21 @@ const slotsEngine = {
 
 const pokerEngine = {
   /**
-   * Rake taken from a pot.
-   * rake = min(pot * rakePercent, rakeCap)
+   * Rake taken from a pot, in whole credits.
+   * rake = min(floor(pot * rakePercent), rakeCap)
    */
   rakeAmount(pot: number, rakePercent: number, rakeCap: number): number {
-    return Math.min(pot * rakePercent, rakeCap);
+    if (pot <= 0 || rakePercent <= 0) return 0;
+    return Math.min(Math.floor(pot * rakePercent), rakeCap);
   },
 
   /**
-   * Theoretical RTP for poker = 1.0.
-   * The casino earns via rake, not by having an edge on hand outcomes.
+   * Theoretical RTP for poker = 1 − rakePercent.
+   * Hands are fair (cards are never manipulated); the house earns the rake,
+   * so the rake rate is the realized house edge on pot contributions.
    */
-  theoreticalRTP(): number {
-    return 1.0;
+  theoreticalRTP(rakePercent: number): number {
+    return 1 - Math.min(Math.max(rakePercent, 0), 1);
   },
 };
 
@@ -270,8 +272,8 @@ export function calculateTheoreticalRTP(gameSlug: string, config: unknown): numb
     }
 
     case 'poker': {
-      pokerConfigSchema.parse(config ?? {});
-      return HouseEdgeEngine.poker.theoreticalRTP();
+      const parsed = pokerConfigSchema.parse(config ?? {});
+      return HouseEdgeEngine.poker.theoreticalRTP(parsed.rakePercent);
     }
 
     default:

@@ -3,10 +3,10 @@ import { HouseEdgeEngine } from '@/lib/games/engine';
 import { slotsConfigSchema } from '@/lib/games/config';
 import { spin } from '@/lib/games/slots';
 
-const ROUNDS = 100_000;
+const ROUNDS = 1_000_000;
 const STAKE = 100;
 
-describe('Slots simulation (100,000 spins, default config)', () => {
+describe('Slots simulation (1,000,000 spins, default config)', () => {
   const config = slotsConfigSchema.parse({});
   const theoreticalRTP = HouseEdgeEngine.slots.theoreticalRTP(config);
 
@@ -24,15 +24,21 @@ describe('Slots simulation (100,000 spins, default config)', () => {
     }
 
     actualRTP = totalPayout / totalStaked;
-  });
+  }, 600_000);
 
   it('theoretical RTP is approximately 95.95%', () => {
     expect(theoreticalRTP).toBeGreaterThan(0.955);
     expect(theoreticalRTP).toBeLessThan(0.965);
   });
 
-  it('actual RTP is within 2% of theoretical RTP', () => {
-    expect(actualRTP).toBeGreaterThan(theoreticalRTP - 0.02);
-    expect(actualRTP).toBeLessThan(theoreticalRTP + 0.02);
+  it('actual RTP is within 1% of theoretical RTP', () => {
+    expect(actualRTP).toBeGreaterThan(theoreticalRTP - 0.01);
+    expect(actualRTP).toBeLessThan(theoreticalRTP + 0.01);
+  });
+
+  it('realized house edge stays inside the 96% RTP target band (3.5%–5.5%)', () => {
+    const houseEdge = 1 - actualRTP;
+    expect(houseEdge).toBeGreaterThan(0.035);
+    expect(houseEdge).toBeLessThan(0.055);
   });
 });

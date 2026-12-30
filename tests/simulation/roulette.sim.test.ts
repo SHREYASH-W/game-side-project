@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { secureIntInclusive } from '@/lib/rng';
 import { rouletteConfigSchema } from '@/lib/games/config';
+import { HouseEdgeEngine } from '@/lib/games/engine';
 
-const ROUNDS = 100_000;
+const ROUNDS = 1_000_000;
 const STAKE = 100;
 
 const RED_NUMBERS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
@@ -31,32 +32,49 @@ function runRouletteSim(betType: 'red' | 'single') {
   return { actualRTP, houseEdge };
 }
 
-describe('Roulette simulation — red/black bet (100,000 spins)', () => {
+describe('Roulette simulation — red/black bet (1,000,000 spins)', () => {
+  const theoreticalRTP = HouseEdgeEngine.roulette.theoreticalRTP();
+  let actualRTP = 0;
   let houseEdge = 0;
 
   beforeAll(() => {
-    ({ houseEdge } = runRouletteSim('red'));
+    ({ actualRTP, houseEdge } = runRouletteSim('red'));
+  }, 300_000);
+
+  it('theoretical RTP is 36/37 ≈ 97.30%', () => {
+    expect(theoreticalRTP).toBeCloseTo(36 / 37, 5);
   });
 
-  it('house edge is between 2.0% and 3.5%', () => {
-    expect(houseEdge).toBeGreaterThan(0.02);
-    expect(houseEdge).toBeLessThan(0.035);
+  it('house edge is between 2.5% and 2.9% (theoretical 2.70%)', () => {
+    expect(houseEdge).toBeGreaterThan(0.025);
+    expect(houseEdge).toBeLessThan(0.029);
+  });
+
+  it('actual RTP is within 0.3% of theoretical', () => {
+    expect(actualRTP).toBeGreaterThan(theoreticalRTP - 0.003);
+    expect(actualRTP).toBeLessThan(theoreticalRTP + 0.003);
   });
 });
 
-describe('Roulette simulation — single-number bet (100,000 spins)', () => {
+describe('Roulette simulation — single-number bet (1,000,000 spins)', () => {
+  let actualRTP = 0;
   let houseEdge = 0;
 
   beforeAll(() => {
-    ({ houseEdge } = runRouletteSim('single'));
+    ({ actualRTP, houseEdge } = runRouletteSim('single'));
+  }, 300_000);
+
+  // Single-number bets pay 36× with p = 1/37. At 1,000,000 spins the
+  // RTP standard deviation is ≈ 0.6%, so a ±1.8% window around the
+  // theoretical 2.70% edge is a ~3-sigma bound that still catches a
+  // misconfigured single payout (36 → 30 or 40 both fail decisively).
+  it('house edge is between 0.9% and 4.5% (theoretical 2.70%)', () => {
+    expect(houseEdge).toBeGreaterThan(0.009);
+    expect(houseEdge).toBeLessThan(0.045);
   });
 
-  // Single-number bets have high variance (p=1/37 ≈ 2.70%) at 100k spins
-  // (std dev of RTP ≈ 1.85%). Theoretical HE = 2.70%.
-  // 4-sigma below the mean: 2.70% - 4×1.85% ≈ -4.7%, so lower bound is -0.04.
-  // 4-sigma above the mean: 2.70% + 4×1.85% ≈ 10.1%, kept at 7% (conservative).
-  it('house edge is between -4% and 7%', () => {
-    expect(houseEdge).toBeGreaterThan(-0.04);
-    expect(houseEdge).toBeLessThan(0.07);
+  it('actual RTP is within 1.8% of the theoretical 97.30%', () => {
+    expect(actualRTP).toBeGreaterThan(36 / 37 - 0.018);
+    expect(actualRTP).toBeLessThan(36 / 37 + 0.018);
   });
 });

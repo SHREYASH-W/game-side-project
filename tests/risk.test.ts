@@ -200,4 +200,19 @@ describe('computeBankroll', () => {
       computeBankroll({ reserve: 10_000, betSum: 0, winSum: 0, deductionSum: 0, resetSum: 0 }),
     ).toBe(10_000);
   });
+
+  it('adds retained poker rake to the realized profit base', () => {
+    // Poker pot flows are excluded from the ledger sums; the rake each
+    // settled hand keeps is house revenue and must raise the bankroll.
+    expect(
+      computeBankroll({
+        reserve: 10_000,
+        betSum: 0,
+        winSum: 0,
+        deductionSum: 0,
+        resetSum: 0,
+        pokerRakeSum: 137,
+      }),
+    ).toBe(10_137);
+  });
 });
