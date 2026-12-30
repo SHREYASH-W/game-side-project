@@ -1,0 +1,20 @@
+{
+  "name": "parlamentum-casino",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npx prisma generate && npx @aws-amplifygen3/adapter-nextjs",
+    "output_directory": ".amplify"
+  },
+  "backend": {
+    "auth": {
+      "emailAndPassword": {
+        "enabled": true,
+        "disableSignUp": true
+      }
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {}
+  }
+}

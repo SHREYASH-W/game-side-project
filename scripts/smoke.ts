@@ -2,15 +2,16 @@
  * PARLAMENTUM CASINO — end-to-end smoke test
  * Run: npx tsx scripts/smoke.ts
  *
- * Requires a running server at http://localhost:3000 and a connected database.
- * Reads ADMIN_USERNAME, ADMIN_PASSWORD, DATABASE_URL from .env
+ * Requires a running server at http://localhost:3000 and an Amplify backend.
+ * Reads ADMIN_USERNAME, ADMIN_PASSWORD from .env (or the shell).
+ * Point the script at an Amplify branch with DATABASE_URL from
+ * `aws amplifygen3 db token`, or AMPLIFY_LOCAL_BACKEND_URL for local run.
  */
 
 import 'dotenv/config';
-import { PrismaClient } from '@prisma/client';
+import { closeScriptPrisma, scriptPrisma as prisma } from '../src/lib/prisma';
 
 const BASE = 'http://localhost:3000';
-const prisma = new PrismaClient();
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -90,7 +91,7 @@ const adminPass = process.env.ADMIN_PASSWORD;
 
 if (!adminUser || !adminPass) {
   console.error('ADMIN_USERNAME or ADMIN_PASSWORD not set in .env — aborting');
-  await prisma.$disconnect();
+  await closeScriptPrisma();
   process.exit(1);
 }
 
@@ -138,7 +139,7 @@ console.log('\n── Step 3: Approve new player ──');
 const newUserRow = await prisma.user.findUnique({ where: { username: newUser.username } });
 if (!newUserRow) {
   fail('New user not found in DB');
-  await prisma.$disconnect();
+  await closeScriptPrisma();
   process.exit(1);
 }
 
@@ -378,7 +379,7 @@ await api('/api/admin/games', {
 // Summary
 // ---------------------------------------------------------------------------
 
-await prisma.$disconnect();
+await closeScriptPrisma();
 
 console.log('');
 if (errors === 0) {

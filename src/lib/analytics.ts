@@ -1,3 +1,5 @@
+import type { PrismaClient } from '@prisma/client';
+
 import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { parseGameCustomConfig } from '@/lib/games/config';
 import { prisma } from '@/lib/prisma';
@@ -55,13 +57,16 @@ export function roundRtp(rtp: number): number {
  * update, so the stored theoretical RTP always mirrors the live math.
  * Pass a gameSlug to refresh a single game only.
  */
-export async function refreshTheoreticalRtp(gameSlug?: string): Promise<void> {
+export async function refreshTheoreticalRtp(
+  gameSlug?: string,
+  db: PrismaClient = prisma,
+): Promise<void> {
   const configs = gameSlug
-    ? await prisma.gameConfig.findMany({
+    ? await db.gameConfig.findMany({
         where: { gameSlug },
         select: { gameSlug: true, customConfig: true },
       })
-    : await prisma.gameConfig.findMany({
+    : await db.gameConfig.findMany({
         select: { gameSlug: true, customConfig: true },
         orderBy: { gameSlug: 'asc' },
       });
@@ -69,7 +74,7 @@ export async function refreshTheoreticalRtp(gameSlug?: string): Promise<void> {
   for (const config of configs) {
     const parsed = parseGameCustomConfig(config.gameSlug, config.customConfig);
     const rtp = calculateTheoreticalRTP(config.gameSlug, parsed);
-    await prisma.gameConfig.update({
+    await db.gameConfig.update({
       where: { gameSlug: config.gameSlug },
       data: { theoreticalRTP: roundRtp(rtp) },
     });

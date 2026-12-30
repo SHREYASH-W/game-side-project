@@ -1,9 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import bcrypt from 'bcryptjs';
-import { PrismaClient, Role, TxType, UserStatus } from '@prisma/client';
+import { Role, TxType, UserStatus } from '@prisma/client';
 
-// Load .env from the repo root when the runner did not inject it (e.g. plain `tsx`).
+import { createScriptPrisma } from '../src/lib/prisma';
+
+// Load .env from the repo root as a fallback when running locally with plain
+// `tsx`. Values explicitly supplied by the shell or Amplify CLI always win.
 function loadDotEnv(): void {
   const envPath = path.resolve(__dirname, '..', '.env');
   if (!fs.existsSync(envPath)) return;
@@ -14,16 +17,11 @@ function loadDotEnv(): void {
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
     const value = line.slice(eq + 1).trim();
-    // The committed .env is authoritative for seeding: it must win over any
-    // ADMIN_* values leaking in from the host shell, otherwise the seeded owner
-    // password silently diverges from what local scripts and smoke tests use.
-    process.env[key] = value;
+    if (process.env[key] === undefined) process.env[key] = value;
   }
 }
 
 loadDotEnv();
-
-const prisma = new PrismaClient();
 
 const GAME_CONFIGS = [
   {
@@ -158,7 +156,7 @@ const PLATFORM_SETTINGS = [
   { key: 'reserveThreshold', value: 10000 },
 ];
 
-async function main(): Promise<void> {
+async function main(prisma: import('@prisma/client').PrismaClient): Promise<void> {
   const adminUsername = process.env.ADMIN_USERNAME;
   const adminEmail = process.env.ADMIN_EMAIL;
   const adminPassword = process.env.ADMIN_PASSWORD;
@@ -286,21 +284,22 @@ async function main(): Promise<void> {
     }
   }
 
-  // Recompute and persist each game's theoretical RTP from the seeded
-  // configuration. Imported dynamically so the analytics module chain is
-  // only instantiated after loadDotEnv() has populated DATABASE_URL.
-  const { refreshTheoreticalRtp } = await import('../src/lib/analytics');
-  await refreshTheoreticalRtp();
-
   console.log('Seed complete: owner admin, 6 game configs, platform settings, 4 example players.');
 }
 
-main()
-  .then(async () => {
-    await prisma.$disconnect();
-  })
-  .catch(async (error) => {
-    console.error(error);
-    await prisma.$disconnect();
-    process.exit(1);
-  });
+async function run(): Promise<void> {
+  const { client: prisma, close } = await createScriptPrisma();
+  try {
+    await main(prisma);
+    // Recompute and persist each game's theoretical RTP from the live config.
+    const { refreshTheoreticalRtp } = await import('../src/lib/analytics');
+    await refreshTheoreticalRtp(undefined, prisma);
+  } finally {
+    await close();
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

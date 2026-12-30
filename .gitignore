@@ -1,8 +1,11 @@
 node_modules/
 .next/
+.amplify/
 out/
 .env
 .env*.local
+.secrets/
+amplify.local.json
 *.tsbuildinfo
 next-env.d.ts.bak
 *.log

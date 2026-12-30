@@ -11,14 +11,20 @@
     "test": "vitest run",
     "test:sim": "vitest run tests/simulation",
     "lint": "next lint",
-    "db:migrate": "prisma migrate dev",
+    "db:migration:create": "aws amplifygen3 local migration create",
+    "db:migrate": "aws amplifygen3 local migration apply",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "amplify:local": "aws amplifygen3 local run",
+    "amplify:deploy": "aws amplifygen3 deploy",
+    "amplify:deploy:prod": "aws amplifygen3 deploy --env production"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@aws-amplifygen3/db-js": "^1.0.0",
+    "@prisma/adapter-pg": "^5.22.0",
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
     "clsx": "^2.1.1",
@@ -26,6 +32,7 @@
     "lucide-react": "latest",
     "next": "^15.5.31",
     "next-auth": "^5.0.0-beta.19",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^2.12.7",
@@ -37,6 +44,7 @@
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.14.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.20",
