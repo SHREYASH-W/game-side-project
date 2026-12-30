@@ -36,6 +36,13 @@ export class InvalidStateError extends Error {
   }
 }
 
+export class BetExposureError extends Error {
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'BetExposureError';
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Error → HTTP response mapper
 // ---------------------------------------------------------------------------
@@ -59,6 +66,10 @@ export function mapGameError(err: unknown): NextResponse {
 
   if (err instanceof InvalidStateError) {
     return NextResponse.json({ error: 'invalid_state', message: err.message }, { status: 409 });
+  }
+
+  if (err instanceof BetExposureError) {
+    return NextResponse.json({ error: 'bet_exposure', message: err.message }, { status: 400 });
   }
 
   if (err instanceof CreditError) {

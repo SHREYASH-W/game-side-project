@@ -3,10 +3,11 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, rouletteConfigSchema } from '@/lib/games/config';
-import { mapGameError, BetTooSmallError, BetTooLargeError } from '@/lib/games/response';
+import { mapGameError, BetTooSmallError, BetTooLargeError, BetExposureError } from '@/lib/games/response';
 import { spin, evaluate, getColor, validateBets, type BetInput } from '@/lib/games/roulette';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
 
 const betInputSchema = z.object({
@@ -45,6 +46,9 @@ export async function POST(request: NextRequest) {
     if (totalStake > config.maxBet) throw new BetTooLargeError(config.maxBet);
 
     validateBets(bets as BetInput[], rouletteConfig, config.minBet, config.maxBet);
+
+    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'roulette', totalStake, config);
+    if (!riskCheck.allowed) throw new BetExposureError(riskCheck.reason!);
 
     const betTx = await CreditService.adjust({
       userId: user.id,

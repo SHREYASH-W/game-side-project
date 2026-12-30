@@ -3,10 +3,11 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, diceConfigSchema } from '@/lib/games/config';
-import { mapGameError, BetTooSmallError, BetTooLargeError } from '@/lib/games/response';
+import { mapGameError, BetTooSmallError, BetTooLargeError, BetExposureError } from '@/lib/games/response';
 import { evaluateDice, getValidTargetRange } from '@/lib/games/dice';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
 
 const bodySchema = z.object({
@@ -38,6 +39,9 @@ export async function POST(request: NextRequest) {
 
     if (amount < config.minBet) throw new BetTooSmallError(config.minBet);
     if (amount > config.maxBet) throw new BetTooLargeError(config.maxBet);
+
+    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'dice', amount, config);
+    if (!riskCheck.allowed) throw new BetExposureError(riskCheck.reason!);
 
     const range = getValidTargetRange(diceConfig.diceCount, diceConfig.sides, direction);
     if (target < range.min || target > range.max) {
