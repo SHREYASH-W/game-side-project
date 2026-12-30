@@ -55,3 +55,29 @@ describe('Dice simulation — under-4 on 1d6 (100,000 rolls)', () => {
     expect(actualRTP).toBeLessThan(theoreticalRTP + 0.01);
   });
 });
+
+describe('Dice simulation — over-1 on 1d6 asymmetric case (100,000 rolls)', () => {
+  // over-1: winning faces are 2, 3, 4, 5, 6 → p = 5/6 ≈ 0.8333
+  // Fair multiplier = 1.2; house-adjusted = 1.176; floored to 2 dp = 1.17.
+  // This flooring artifact reduces actual RTP to 1.17 × (5/6) ≈ 0.975,
+  // about 0.5% below the nominal 2% house-edge target.
+  // The floor deviation is an accepted trade-off of integer-cent multipliers.
+  const flooredMultiplier = computeMultiplier(DICE_COUNT, SIDES, 'over', 1, HOUSE_EDGE);
+  const winProbability = 5 / 6;
+  // Floored theoretical RTP for this specific bet
+  const flooredTheoreticalRTP = flooredMultiplier * winProbability;
+  let actualRTP = 0;
+
+  beforeAll(() => {
+    actualRTP = runDiceSim('over', 1);
+  });
+
+  it('multiplier is floored to 1.17 (known artifact)', () => {
+    expect(flooredMultiplier).toBe(1.17);
+  });
+
+  it('actual RTP is within 1% of floored theoretical (~0.975)', () => {
+    expect(actualRTP).toBeGreaterThan(flooredTheoreticalRTP - 0.01);
+    expect(actualRTP).toBeLessThan(flooredTheoreticalRTP + 0.01);
+  });
+});

@@ -52,10 +52,11 @@ describe('Roulette simulation — single-number bet (100,000 spins)', () => {
   });
 
   // Single-number bets have high variance (p=1/37 ≈ 2.70%) at 100k spins
-  // (std dev of RTP ≈ 1.85%). Bounds of 0%–7% give ≥ 4-sigma coverage
-  // while still confirming the game is not rigged.
-  it('house edge is between 0% and 7%', () => {
-    expect(houseEdge).toBeGreaterThan(0.0);
+  // (std dev of RTP ≈ 1.85%). Theoretical HE = 2.70%.
+  // 4-sigma below the mean: 2.70% - 4×1.85% ≈ -4.7%, so lower bound is -0.04.
+  // 4-sigma above the mean: 2.70% + 4×1.85% ≈ 10.1%, kept at 7% (conservative).
+  it('house edge is between -4% and 7%', () => {
+    expect(houseEdge).toBeGreaterThan(-0.04);
     expect(houseEdge).toBeLessThan(0.07);
   });
 });
