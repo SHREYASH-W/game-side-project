@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { computeSlotsRtp } from '@/lib/games/slots-rtp';
 
 interface GameConfig {
   id: string;
@@ -25,90 +26,9 @@ function tryJson(val: unknown): string {
 }
 
 // ---------------------------------------------------------------------------
-// Slots RTP helpers
+// Slots RTP badge
 // ---------------------------------------------------------------------------
 
-interface ReelSymbol {
-  weight: number;
-}
-
-interface SlotSymbol {
-  id: string;
-  multiplier: number;
-  reels: ReelSymbol[];
-}
-
-interface SlotsConfig {
-  symbols: SlotSymbol[];
-}
-
-type RtpResult =
-  | { ok: true; rtp: number }
-  | { ok: false; error: string };
-
-/**
- * Compute theoretical RTP from slots customConfig JSON.
- *
- * Formula: RTP = Σ [ multiplier × Π(weight_i / totalWeight_i) ]
- * where the product is taken over each reel for a triple-match.
- */
-function computeSlotsRtp(jsonText: string): RtpResult {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    return { ok: false, error: 'Invalid JSON' };
-  }
-
-  const cfg = parsed as Partial<SlotsConfig>;
-  if (!cfg.symbols || !Array.isArray(cfg.symbols) || cfg.symbols.length === 0) {
-    return { ok: false, error: 'No symbols array found' };
-  }
-
-  let rtp = 0;
-  for (const sym of cfg.symbols) {
-    if (
-      typeof sym.multiplier !== 'number' ||
-      !Array.isArray(sym.reels) ||
-      sym.reels.length === 0
-    ) {
-      return { ok: false, error: `Symbol "${sym.id ?? '?'}" missing multiplier or reels` };
-    }
-
-    // Build per-reel total weights. We compute totals across all symbols per
-    // reel position using all symbols that have a weight on that reel.
-    // Because each symbol only carries its own reel weights, we accumulate
-    // per-reel totals first across the outer loop pass, but that would require
-    // two passes. Use inline totals derived from this symbol's reels alone is
-    // wrong. Instead we keep it simple: for each symbol we sum totalWeight per
-    // reel using that symbol's own weight entry — this matches the common
-    // slot-config schema where every symbol lists its own reel weights and the
-    // caller is responsible for normalising them so they sum to a sensible
-    // total. For a correct multi-symbol config the caller should pass
-    // per-reel totals. We'll derive per-reel totals by summing over ALL
-    // symbols in a second pass.
-    const reelCount = sym.reels.length;
-    const reelTotals = new Array<number>(reelCount).fill(0);
-
-    for (const s of cfg.symbols) {
-      if (!Array.isArray(s.reels)) continue;
-      for (let r = 0; r < reelCount; r++) {
-        reelTotals[r] += (s.reels[r]?.weight ?? 0);
-      }
-    }
-
-    let prob = 1;
-    for (let r = 0; r < reelCount; r++) {
-      const total = reelTotals[r];
-      if (total <= 0) return { ok: false, error: `Reel ${r} has zero total weight` };
-      prob *= sym.reels[r].weight / total;
-    }
-
-    rtp += sym.multiplier * prob;
-  }
-
-  return { ok: true, rtp: rtp * 100 };
-}
 
 function SlotsRtpBadge({ jsonText }: { jsonText: string }) {
   const result = useMemo(() => computeSlotsRtp(jsonText), [jsonText]);
@@ -130,12 +50,14 @@ function SlotsRtpBadge({ jsonText }: { jsonText: string }) {
   const rtp = result.rtp;
   let bg: string;
   let fg: string;
-  if (rtp >= 95 && rtp <= 100) {
-    bg = '#14532d'; fg = '#86efac'; // green
+  if (rtp > 100) {
+    bg = '#7f1d1d'; fg = '#fca5a5'; // red — above 100%
+  } else if (rtp >= 95) {
+    bg = '#14532d'; fg = '#86efac'; // green — 95–100%
   } else if (rtp >= 90) {
-    bg = '#78350f'; fg = '#fcd34d'; // amber
+    bg = '#78350f'; fg = '#fcd34d'; // amber — 90–95%
   } else {
-    bg = '#7f1d1d'; fg = '#fca5a5'; // red
+    bg = '#7f1d1d'; fg = '#fca5a5'; // red — below 90%
   }
 
   return (
