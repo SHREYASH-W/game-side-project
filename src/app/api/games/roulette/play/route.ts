@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, rouletteConfigSchema } from '@/lib/games/config';
-import { mapGameError, BetTooSmallError, BetTooLargeError, BetExposureError } from '@/lib/games/response';
+import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
 import { spin, evaluate, getColor, validateBets, type BetInput } from '@/lib/games/roulette';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
@@ -47,8 +47,21 @@ export async function POST(request: NextRequest) {
 
     validateBets(bets as BetInput[], rouletteConfig, config.minBet, config.maxBet);
 
-    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'roulette', totalStake, config);
-    if (!riskCheck.allowed) throw new BetExposureError(riskCheck.reason!);
+    // Worst-case return across the round's positions, priced with each
+    // bet type's configured payout multiplier.
+    const multiplierFor = (type: string): number =>
+      type === 'single'
+        ? rouletteConfig.single
+        : type === 'dozen' || type === 'column'
+          ? rouletteConfig.dozen
+          : rouletteConfig.evenMoney;
+    const potentialPayout = bets.reduce(
+      (sum, b) => sum + Math.ceil(b.amount * multiplierFor(b.type)),
+      0,
+    );
+
+    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'roulette', totalStake, config, potentialPayout);
+    if (!riskCheck.allowed) throw betGateError(riskCheck);
 
     const betTx = await CreditService.adjust({
       userId: user.id,

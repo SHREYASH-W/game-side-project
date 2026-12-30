@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, diceConfigSchema } from '@/lib/games/config';
-import { mapGameError, BetTooSmallError, BetTooLargeError, BetExposureError } from '@/lib/games/response';
-import { evaluateDice, getValidTargetRange } from '@/lib/games/dice';
+import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
+import { evaluateDice, getValidTargetRange, computeMultiplier } from '@/lib/games/dice';
 import { startSession, finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { RiskEngine } from '@/lib/risk';
@@ -40,9 +40,6 @@ export async function POST(request: NextRequest) {
     if (amount < config.minBet) throw new BetTooSmallError(config.minBet);
     if (amount > config.maxBet) throw new BetTooLargeError(config.maxBet);
 
-    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'dice', amount, config);
-    if (!riskCheck.allowed) throw new BetExposureError(riskCheck.reason!);
-
     const range = getValidTargetRange(diceConfig.diceCount, diceConfig.sides, direction);
     if (target < range.min || target > range.max) {
       return NextResponse.json(
@@ -50,6 +47,20 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    // Worst-case return for this exact target, priced from the true
+    // win probability before any credits move.
+    const potentialMultiplier = computeMultiplier(
+      diceConfig.diceCount,
+      diceConfig.sides,
+      direction,
+      target,
+      diceConfig.houseEdge,
+    );
+    const potentialPayout = potentialMultiplier > 0 ? Math.ceil(amount * potentialMultiplier) : 0;
+
+    const riskCheck = await RiskEngine.checkBetAllowed(user.id, 'dice', amount, config, potentialPayout);
+    if (!riskCheck.allowed) throw betGateError(riskCheck);
 
     // Place bet
     const betTx = await CreditService.adjust({

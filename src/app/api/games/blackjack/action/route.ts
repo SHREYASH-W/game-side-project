@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, blackjackConfigSchema } from '@/lib/games/config';
-import { mapGameError, InvalidStateError } from '@/lib/games/response';
+import { mapGameError, InvalidStateError, betGateError } from '@/lib/games/response';
 import {
   handValue,
   hit,
@@ -15,6 +15,7 @@ import {
 } from '@/lib/games/blackjack';
 import { finishSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
 
 const bodySchema = z.object({
@@ -76,6 +77,15 @@ export async function POST(request: NextRequest) {
         if (!hand) throw new InvalidStateError('Invalid hand index.');
 
         const extraBet = hand.bet; // double the original bet
+        const doubleRisk = await RiskEngine.checkBetAllowed(
+          user.id,
+          'blackjack',
+          extraBet,
+          config,
+          Math.ceil(extraBet * (bjConfig.blackjackPayout + 1)),
+        );
+        if (!doubleRisk.allowed) throw betGateError(doubleRisk);
+
         await CreditService.adjust({
           userId: user.id,
           amount: -extraBet,
@@ -93,6 +103,15 @@ export async function POST(request: NextRequest) {
 
         // Deduct extra bet for the new split hand
         const extraBet = hand.bet;
+        const splitRisk = await RiskEngine.checkBetAllowed(
+          user.id,
+          'blackjack',
+          extraBet,
+          config,
+          Math.ceil(extraBet * (bjConfig.blackjackPayout + 1)),
+        );
+        if (!splitRisk.allowed) throw betGateError(splitRisk);
+
         await CreditService.adjust({
           userId: user.id,
           amount: -extraBet,
@@ -105,6 +124,14 @@ export async function POST(request: NextRequest) {
         break;
       }
     }
+
+    // Keep the session's Bet row in step with double/split stakes.
+    await prisma.bet.updateMany({
+      where: { sessionId, userId: user.id },
+      data: {
+        amount: gameState.playerHands.reduce((sum, hand) => sum + hand.bet, 0),
+      },
+    });
 
     // If game is now done, settle using pure card outcomes
     if (gameState.phase === 'done') {
@@ -124,6 +151,15 @@ export async function POST(request: NextRequest) {
           finalBalance = payTx.newBalance;
         }
       }
+
+      // Close the wager record with the realized payout.
+      await prisma.bet.updateMany({
+        where: { sessionId, userId: user.id },
+        data: {
+          payout: settlement.totalPayout,
+          outcome: { hands: settlement.hands } as object,
+        },
+      });
 
       if (finalBalance === 0) {
         const bal = await prisma.creditBalance.findUnique({ where: { userId: user.id } });

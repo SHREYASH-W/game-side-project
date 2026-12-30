@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { CreditError } from '@/lib/credits';
+import type { BetGateDecision } from '@/lib/risk';
 
 import { GameDisabledError } from './config';
 
@@ -16,8 +17,8 @@ export class BetTooSmallError extends Error {
 }
 
 export class BetTooLargeError extends Error {
-  constructor(max: number) {
-    super(`Bet amount exceeds the maximum of ${max}.`);
+  constructor(max?: number) {
+    super(`Bet amount exceeds the maximum${max !== undefined ? ` of ${max}` : ''}.`);
     this.name = 'BetTooLargeError';
   }
 }
@@ -41,6 +42,22 @@ export class BetExposureError extends Error {
     super(reason);
     this.name = 'BetExposureError';
   }
+}
+
+/**
+ * Translates a RiskEngine bet-gate rejection into the error class that keeps
+ * the client-facing error code contract: insufficient funds stays
+ * `insufficient_funds`, an oversized stake stays `bet_too_large`, and only
+ * genuine exposure rejections surface as `bet_exposure`.
+ */
+export function betGateError(result: BetGateDecision): Error {
+  if (result.code === 'insufficient_funds') {
+    return new InsufficientFundsError();
+  }
+  if (result.code === 'bet_too_large') {
+    return new BetTooLargeError();
+  }
+  return new BetExposureError(result.reason ?? 'Bet rejected by the risk engine.');
 }
 
 // ---------------------------------------------------------------------------

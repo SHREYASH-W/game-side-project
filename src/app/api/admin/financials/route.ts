@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { requireAdmin } from '@/lib/session-guards';
 
 export async function GET() {
@@ -15,7 +16,6 @@ export async function GET() {
     topBalances,
     perTypeTotals,
     perGameWager,
-    perGamePayout,
   ] = await Promise.all([
     // distributed = ALLOCATION + BONUS
     prisma.creditTransaction.aggregate({
@@ -56,8 +56,6 @@ export async function GET() {
         bets: { select: { amount: true, payout: true } },
       },
     }),
-    // placeholder — computed below
-    Promise.resolve(null),
   ]);
 
   const distributed = Math.abs(distributedAgg._sum.amount ?? 0);
@@ -82,12 +80,34 @@ export async function GET() {
     ...data,
   }));
 
+  // Single source of truth for bankroll and the reserve warning, plus the
+  // outstanding payout exposure for every enabled game.
+  const [reserveCheck, enabledGames] = await Promise.all([
+    RiskEngine.checkReserveThreshold(),
+    prisma.gameConfig.findMany({
+      where: { isEnabled: true },
+      select: { gameSlug: true },
+      orderBy: { gameSlug: 'asc' },
+    }),
+  ]);
+
+  const exposureByGame: Record<string, number> = {};
+  for (const game of enabledGames) {
+    exposureByGame[game.gameSlug] = await RiskEngine.getExposure(game.gameSlug);
+  }
+  const outstandingExposure = Object.values(exposureByGame).reduce((sum, v) => sum + v, 0);
+
   return NextResponse.json({
     distributed,
     wagered,
     won,
     lost,
     netMovement,
+    bankroll: reserveCheck.bankroll,
+    reserveThreshold: reserveCheck.threshold,
+    reserveWarning: reserveCheck.warning,
+    outstandingExposure,
+    exposureByGame,
     topPlayerBalances: topBalances.map((b) => ({
       userId: b.user.id,
       username: b.user.username,

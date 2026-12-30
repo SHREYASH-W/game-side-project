@@ -1,5 +1,7 @@
 import { CreditService } from '@/lib/credits';
+import { getGameConfig } from '@/lib/games/config';
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { PokerTable, type Action, type ShowdownResult } from './engine';
 
 // ---------------------------------------------------------------------------
@@ -65,6 +67,24 @@ export function deleteTable(tableId: string): void {
 }
 
 // ---------------------------------------------------------------------------
+// Risk gate for socket-driven wagers
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs the shared RiskEngine bet gate before any poker credits move.
+ * Potential payout is priced at the stake itself: poker pots are player-vs-
+ * player redistributions of already-deducted stacks, so the house's exposure
+ * per wager is the wager, not a multiplied return.
+ */
+async function gatePokerStake(userId: string, stake: number): Promise<void> {
+  const config = await getGameConfig('poker');
+  const risk = await RiskEngine.checkBetAllowed(userId, 'poker', stake, config, stake);
+  if (!risk.allowed) {
+    throw new Error(risk.reason ?? 'Poker wager rejected by the risk engine.');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Credit-integrated join (buy-in)
 // ---------------------------------------------------------------------------
 
@@ -74,6 +94,8 @@ export async function joinTable(
   username: string,
   buyIn: number,
 ): Promise<number> {
+  await gatePokerStake(userId, buyIn);
+
   const idempotencyKey = `poker:buyin:${table.id}:${userId}`;
   await CreditService.deduct({
     userId,
@@ -111,6 +133,8 @@ export async function actAndSettle(
     const seq = nextSeq(table.id, handNo, userId);
     const idempotencyKey = `poker:${table.id}:${handNo}:${userId}:${seq}`;
 
+    await gatePokerStake(userId, diff);
+
     await CreditService.deduct({
       userId,
       amount: diff,
@@ -145,6 +169,7 @@ export async function startHandWithSession(table: PokerTable): Promise<string> {
     if (contrib > 0) {
       const seq = nextSeq(table.id, table.handNo, userId);
       const idempotencyKey = `poker:${table.id}:${table.handNo}:${userId}:${seq}`;
+      await gatePokerStake(userId, contrib);
       await CreditService.deduct({
         userId,
         amount: contrib,

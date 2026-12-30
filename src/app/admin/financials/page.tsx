@@ -8,6 +8,11 @@ interface FinancialData {
   won: number;
   lost: number;
   netMovement: number;
+  bankroll: number;
+  reserveThreshold: number;
+  reserveWarning: boolean;
+  outstandingExposure: number;
+  exposureByGame: Record<string, number>;
   topPlayerBalances: Array<{ userId: string; username: string; balance: number }>;
   perTypeTotals: Array<{ type: string; total: number; count: number }>;
   perGameSplit: Array<{ gameSlug: string; wager: number; payout: number }>;
@@ -44,7 +49,20 @@ export default function FinancialsPage() {
         FINANCIALS
       </h1>
 
+      {data.reserveWarning && (
+        <div
+          className="rounded-xl border p-4 text-sm font-semibold"
+          style={{ borderColor: '#b45309', background: 'rgba(180,83,9,0.15)', color: '#fbbf24' }}
+        >
+          Reserve warning: the casino bankroll ({data.bankroll.toLocaleString('en-US')}) has fallen
+          below the configured reserve threshold ({data.reserveThreshold.toLocaleString('en-US')}).
+        </div>
+      )}
+
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <MetricCard label="Casino Bankroll" value={data.bankroll} />
+        <MetricCard label="Outstanding Exposure" value={data.outstandingExposure} />
+        <MetricCard label="Reserve Threshold" value={data.reserveThreshold} />
         <MetricCard label="Distributed" value={data.distributed} />
         <MetricCard label="Wagered" value={data.wagered} />
         <MetricCard label="Won by Players" value={data.won} />
@@ -69,6 +87,7 @@ export default function FinancialsPage() {
                 <th className="text-left pb-2">Game</th>
                 <th className="text-right pb-2">Wagered</th>
                 <th className="text-right pb-2">Paid Out</th>
+                <th className="text-right pb-2">Open Exposure</th>
                 <th className="text-right pb-2">House Edge</th>
               </tr>
             </thead>
@@ -78,6 +97,9 @@ export default function FinancialsPage() {
                   <td className="py-2 font-medium text-white capitalize">{g.gameSlug}</td>
                   <td className="py-2 text-right text-white/70">{g.wager.toLocaleString('en-US')}</td>
                   <td className="py-2 text-right text-white/70">{g.payout.toLocaleString('en-US')}</td>
+                  <td className="py-2 text-right text-white/70">
+                    {(data.exposureByGame?.[g.gameSlug] ?? 0).toLocaleString('en-US')}
+                  </td>
                   <td className="py-2 text-right" style={{ color: '#10b981' }}>
                     {g.wager > 0 ? (((g.wager - g.payout) / g.wager) * 100).toFixed(1) + '%' : '—'}
                   </td>

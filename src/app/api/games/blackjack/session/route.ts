@@ -3,10 +3,11 @@ import { z } from 'zod';
 
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, blackjackConfigSchema } from '@/lib/games/config';
-import { mapGameError, BetTooSmallError, BetTooLargeError } from '@/lib/games/response';
+import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
 import { createGame, handValue } from '@/lib/games/blackjack';
 import { startSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
+import { RiskEngine } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
 
 const bodySchema = z.object({
@@ -40,6 +41,16 @@ export async function POST(request: NextRequest) {
     if (bet < minBet) throw new BetTooSmallError(minBet);
     if (bet > maxBet) throw new BetTooLargeError(maxBet);
 
+    // Worst-case return for the initial hand (blackjack pays stake × (1 + payout)).
+    const riskCheck = await RiskEngine.checkBetAllowed(
+      user.id,
+      'blackjack',
+      bet,
+      config,
+      Math.ceil(bet * (bjConfig.blackjackPayout + 1)),
+    );
+    if (!riskCheck.allowed) throw betGateError(riskCheck);
+
     // Place initial bet
     const betTx = await CreditService.adjust({
       userId: user.id,
@@ -61,6 +72,18 @@ export async function POST(request: NextRequest) {
     await prisma.gameSession.update({
       where: { id: sessionId },
       data: { state: gameState as unknown as object },
+    });
+
+    // Record the wager so the risk engine counts this open session's stake
+    // as outstanding exposure until the hand settles.
+    await prisma.bet.create({
+      data: {
+        sessionId,
+        userId: user.id,
+        amount: bet,
+        betData: { bet } as object,
+        idempotencyKey: `bj:bet:${idempotencyKey}`,
+      },
     });
 
     // Sanitize state for client (hide remaining shoe, hide dealer hole card)

@@ -143,6 +143,10 @@ const PLATFORM_SETTINGS = [
   { key: 'initialRegistrationCredits', value: 0 },
   { key: 'minimumBalance', value: 0 },
   { key: 'maximumBalance', value: 1000000 },
+  // House reserve capital backing payouts, and the level below which the
+  // admin reserve warning fires (see RiskEngine.checkReserveThreshold).
+  { key: 'casinoReserve', value: 1000000 },
+  { key: 'reserveThreshold', value: 10000 },
 ];
 
 async function main(): Promise<void> {
