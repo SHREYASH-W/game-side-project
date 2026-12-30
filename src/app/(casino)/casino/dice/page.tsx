@@ -7,6 +7,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
@@ -16,6 +17,7 @@ type Direction = 'over' | 'under';
 
 export default function DicePage() {
   const { balance, setBalance } = useBalance(0);
+  const gameConfig = useGameConfig('dice');
   const { error: toastError } = useToast();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
@@ -134,6 +136,12 @@ export default function DicePage() {
           </p>
         </div>
       )}
+
+      <PayoutTable
+        gameSlug="dice"
+        config={gameConfig}
+        diceContext={{ target, direction }}
+      />
 
       <ResultBanner
         won={result?.won ?? null}

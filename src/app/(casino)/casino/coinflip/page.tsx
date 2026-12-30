@@ -7,6 +7,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
@@ -14,6 +15,7 @@ type CoinSide = 'heads' | 'tails';
 
 export default function CoinflipPage() {
   const { balance, setBalance } = useBalance(0);
+  const gameConfig = useGameConfig('coinflip');
   const { error: toastError } = useToast();
   const [choice, setChoice] = useState<CoinSide>('heads');
   const [amount, setAmount] = useState(10);
@@ -104,6 +106,8 @@ export default function CoinflipPage() {
           submitLabel="Flip Coin"
         />
       </GamePanel>
+
+      <PayoutTable gameSlug="coinflip" config={gameConfig} />
 
       <ResultBanner
         won={result?.won ?? null}

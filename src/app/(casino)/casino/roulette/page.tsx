@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
@@ -27,6 +28,7 @@ function getNumberColor(n: number): string {
 
 export default function RoulettePage() {
   const { balance, setBalance } = useBalance(0);
+  const gameConfig = useGameConfig('roulette');
   const { error: toastError } = useToast();
   const [chipAmount, setChipAmount] = useState(10);
   const [bets, setBets] = useState<BetSelection[]>([]);
@@ -236,6 +238,8 @@ export default function RoulettePage() {
         }
         payout={result?.totalPayout}
       />
+
+      <PayoutTable gameSlug="roulette" config={gameConfig} />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
@@ -15,6 +16,7 @@ const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
 export default function SlotsPage() {
   const { balance, setBalance } = useBalance(0);
+  const gameConfig = useGameConfig('slots');
   const { error: toastError, success: toastSuccess } = useToast();
   const [amount, setAmount] = useState(10);
   const [loading, setLoading] = useState(false);
@@ -195,6 +197,8 @@ export default function SlotsPage() {
         }
         payout={result?.payout}
       />
+
+      <PayoutTable gameSlug="slots" config={gameConfig} />
     </div>
   );
 }

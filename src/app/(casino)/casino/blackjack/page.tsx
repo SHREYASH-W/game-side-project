@@ -8,6 +8,7 @@ import { BetControls } from '@/components/games/BetControls';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 
@@ -57,6 +58,7 @@ function CardDisplay({ card, hidden = false }: { card: Card; hidden?: boolean })
 
 export default function BlackjackPage() {
   const { balance, setBalance } = useBalance(0);
+  const gameConfig = useGameConfig('blackjack');
   const { error: toastError } = useToast();
   const [bet, setBet] = useState(25);
   const [loading, setLoading] = useState(false);
@@ -226,6 +228,8 @@ export default function BlackjackPage() {
           />
         </GamePanel>
       )}
+
+      <PayoutTable gameSlug="blackjack" config={gameConfig} />
 
       {phase === 'done' && (
         <div className="text-center">
