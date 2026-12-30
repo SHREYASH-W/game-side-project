@@ -16,7 +16,7 @@ const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
 export default function SlotsPage() {
   const { balance, setBalance } = useBalance(0);
-  const gameConfig = useGameConfig('slots');
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('slots');
   const { error: toastError, success: toastSuccess } = useToast();
   const [amount, setAmount] = useState(10);
   const [loading, setLoading] = useState(false);
@@ -198,7 +198,7 @@ export default function SlotsPage() {
         payout={result?.payout}
       />
 
-      <PayoutTable gameSlug="slots" config={gameConfig} />
+      <PayoutTable gameSlug="slots" config={gameConfig} configError={gameConfigError} />
     </div>
   );
 }

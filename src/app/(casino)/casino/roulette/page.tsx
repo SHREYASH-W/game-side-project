@@ -28,7 +28,7 @@ function getNumberColor(n: number): string {
 
 export default function RoulettePage() {
   const { balance, setBalance } = useBalance(0);
-  const gameConfig = useGameConfig('roulette');
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('roulette');
   const { error: toastError } = useToast();
   const [chipAmount, setChipAmount] = useState(10);
   const [bets, setBets] = useState<BetSelection[]>([]);
@@ -239,7 +239,7 @@ export default function RoulettePage() {
         payout={result?.totalPayout}
       />
 
-      <PayoutTable gameSlug="roulette" config={gameConfig} />
+      <PayoutTable gameSlug="roulette" config={gameConfig} configError={gameConfigError} />
     </div>
   );
 }

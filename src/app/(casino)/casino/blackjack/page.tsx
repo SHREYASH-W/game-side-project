@@ -58,7 +58,7 @@ function CardDisplay({ card, hidden = false }: { card: Card; hidden?: boolean })
 
 export default function BlackjackPage() {
   const { balance, setBalance } = useBalance(0);
-  const gameConfig = useGameConfig('blackjack');
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('blackjack');
   const { error: toastError } = useToast();
   const [bet, setBet] = useState(25);
   const [loading, setLoading] = useState(false);
@@ -229,7 +229,7 @@ export default function BlackjackPage() {
         </GamePanel>
       )}
 
-      <PayoutTable gameSlug="blackjack" config={gameConfig} />
+      <PayoutTable gameSlug="blackjack" config={gameConfig} configError={gameConfigError} />
 
       {phase === 'done' && (
         <div className="text-center">

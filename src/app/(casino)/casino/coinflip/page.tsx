@@ -15,7 +15,7 @@ type CoinSide = 'heads' | 'tails';
 
 export default function CoinflipPage() {
   const { balance, setBalance } = useBalance(0);
-  const gameConfig = useGameConfig('coinflip');
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('coinflip');
   const { error: toastError } = useToast();
   const [choice, setChoice] = useState<CoinSide>('heads');
   const [amount, setAmount] = useState(10);
@@ -107,7 +107,7 @@ export default function CoinflipPage() {
         />
       </GamePanel>
 
-      <PayoutTable gameSlug="coinflip" config={gameConfig} />
+      <PayoutTable gameSlug="coinflip" config={gameConfig} configError={gameConfigError} />
 
       <ResultBanner
         won={result?.won ?? null}

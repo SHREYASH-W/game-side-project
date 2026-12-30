@@ -101,25 +101,54 @@ function CoinflipTable({ config }: { config: unknown }) {
   return <SimpleTable rows={rows} />;
 }
 
+/**
+ * Enumerate all possible sums for `diceCount` dice each with `sides` faces.
+ * Returns a map of { sum -> number of combinations }.
+ */
+function countDiceCombinations(diceCount: number, sides: number): Map<number, number> {
+  // Build iteratively: start with 1 die, then convolve for each additional die.
+  let counts = new Map<number, number>();
+  for (let face = 1; face <= sides; face++) {
+    counts.set(face, 1);
+  }
+  for (let d = 1; d < diceCount; d++) {
+    const next = new Map<number, number>();
+    for (const [prevSum, prevCount] of counts) {
+      for (let face = 1; face <= sides; face++) {
+        const newSum = prevSum + face;
+        next.set(newSum, (next.get(newSum) ?? 0) + prevCount);
+      }
+    }
+    counts = next;
+  }
+  return counts;
+}
+
 function DiceTable({ config, diceConfig }: { config: unknown; diceConfig?: { target?: number; direction?: string } }) {
-  const { sides, houseEdge } = asDice(config);
+  const { diceCount, sides, houseEdge } = asDice(config);
   const target = diceConfig?.target ?? 3;
   const direction = diceConfig?.direction ?? 'over';
 
-  // Winning outcomes on 1dN
-  const totalOutcomes = sides;
-  const winningOutcomes =
-    direction === 'over'
-      ? Math.max(0, totalOutcomes - target)
-      : Math.max(0, target - 1);
-  const winProbability = winningOutcomes / totalOutcomes;
+  // Enumerate all sum combinations across all dice.
+  const combos = countDiceCombinations(diceCount, sides);
+  const totalOutcomes = Array.from(combos.values()).reduce((a, b) => a + b, 0);
+
+  let winningOutcomes = 0;
+  for (const [sum, count] of combos) {
+    if (direction === 'over' ? sum > target : sum < target) {
+      winningOutcomes += count;
+    }
+  }
+
+  const winProbability = totalOutcomes > 0 ? winningOutcomes / totalOutcomes : 0;
   const multiplier =
     winProbability > 0
       ? parseFloat(((1 - houseEdge) / winProbability).toFixed(4))
       : 0;
 
+  const diceLabel = `${diceCount}d${sides}`;
   const rows = [
-    { label: 'Target', value: `${direction} ${target} on 1d${sides}` },
+    { label: 'Target', value: `${direction} ${target} on ${diceLabel}` },
     { label: 'Win probability', value: winProbability > 0 ? `${(winProbability * 100).toFixed(2)}%` : '—' },
     { label: 'Payout multiplier', value: multiplier > 0 ? `${multiplier}×` : '—' },
     { label: 'House edge', value: `${(houseEdge * 100).toFixed(2)}%` },
@@ -127,16 +156,30 @@ function DiceTable({ config, diceConfig }: { config: unknown; diceConfig?: { tar
   return <SimpleTable rows={rows} />;
 }
 
+/**
+ * Derive winning slot count from a payout multiplier on a European single-zero
+ * wheel (37 total slots). Standard bet families map as follows:
+ *   even-money (×2) → 18 slots, dozens/columns (×3) → 12 slots, single (×36) → 1 slot.
+ * When an admin changes a multiplier, Math.round(WHEEL_SLOTS / multiplier) gives
+ * the implied winning count so both columns stay consistent.
+ */
+const WHEEL_SLOTS = 37; // European single-zero roulette
+
+function wheelProbability(multiplier: number): string {
+  const winningSlots = Math.max(1, Math.round(WHEEL_SLOTS / multiplier));
+  return `${((winningSlots / WHEEL_SLOTS) * 100).toFixed(2)}%`;
+}
+
 function RouletteTable({ config }: { config: unknown }) {
   const { evenMoney, dozen, column, single } = asRoulette(config);
 
   const betTypes = [
-    { label: 'Red / Black', probability: '48.65%', multiplier: `${evenMoney}×` },
-    { label: 'Odd / Even', probability: '48.65%', multiplier: `${evenMoney}×` },
-    { label: 'Low (1–18) / High (19–36)', probability: '48.65%', multiplier: `${evenMoney}×` },
-    { label: 'Dozen (1–12, 13–24, 25–36)', probability: '32.43%', multiplier: `${dozen}×` },
-    { label: 'Column', probability: '32.43%', multiplier: `${column}×` },
-    { label: 'Single number', probability: '2.70%', multiplier: `${single}×` },
+    { label: 'Red / Black', probability: wheelProbability(evenMoney), multiplier: `${evenMoney}×` },
+    { label: 'Odd / Even', probability: wheelProbability(evenMoney), multiplier: `${evenMoney}×` },
+    { label: 'Low (1–18) / High (19–36)', probability: wheelProbability(evenMoney), multiplier: `${evenMoney}×` },
+    { label: 'Dozen (1–12, 13–24, 25–36)', probability: wheelProbability(dozen), multiplier: `${dozen}×` },
+    { label: 'Column', probability: wheelProbability(column), multiplier: `${column}×` },
+    { label: 'Single number', probability: wheelProbability(single), multiplier: `${single}×` },
   ];
 
   return (
@@ -276,14 +319,23 @@ function SimpleTable({ rows }: { rows: Array<{ label: string; value: string }> }
 export interface PayoutTableProps {
   gameSlug: string;
   config: unknown;
+  /** If true, the config fetch failed and the table shows a warning instead of potentially stale defaults */
+  configError?: boolean;
   /** Optional live context for dice: current target and direction from page state */
   diceContext?: { target?: number; direction?: string };
 }
 
-export function PayoutTable({ gameSlug, config, diceContext }: PayoutTableProps) {
+export function PayoutTable({ gameSlug, config, configError, diceContext }: PayoutTableProps) {
   const [open, setOpen] = useState(false);
 
   function renderContent() {
+    if (configError) {
+      return (
+        <p className="text-sm text-amber-400/80">
+          Could not load current configuration. Payout details are unavailable.
+        </p>
+      );
+    }
     switch (gameSlug) {
       case 'coinflip':
         return <CoinflipTable config={config} />;
@@ -344,17 +396,24 @@ export function PayoutTable({ gameSlug, config, diceContext }: PayoutTableProps)
 
 export function useGameConfig(gameSlug: string) {
   const [config, setConfig] = useState<unknown>(null);
+  const [error, setError] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
+    setError(false);
     fetch(`/api/games/${gameSlug}/config`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data) => {
         if (!cancelled) setConfig(data.parsedConfig ?? null);
       })
-      .catch(() => {/* silently fall back to null; PayoutTable uses defaults */});
+      .catch(() => {
+        if (!cancelled) setError(true);
+      });
     return () => { cancelled = true; };
   }, [gameSlug]);
 
-  return config;
+  return { config, error };
 }

@@ -17,7 +17,7 @@ type Direction = 'over' | 'under';
 
 export default function DicePage() {
   const { balance, setBalance } = useBalance(0);
-  const gameConfig = useGameConfig('dice');
+  const { config: gameConfig, error: gameConfigError } = useGameConfig('dice');
   const { error: toastError } = useToast();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
@@ -140,6 +140,7 @@ export default function DicePage() {
       <PayoutTable
         gameSlug="dice"
         config={gameConfig}
+        configError={gameConfigError}
         diceContext={{ target, direction }}
       />
 
