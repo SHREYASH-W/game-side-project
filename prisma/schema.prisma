@@ -50,6 +50,8 @@ model User {
   adminActions           AdminAction[]             @relation("AdminActionAdmin")
   targetedAdminActions  AdminAction[]             @relation("AdminActionTarget")
   notifications          Notification[]
+  withdrawalRequests     WithdrawalRequest[]       @relation("WithdrawalRequestUser")
+  adminWithdrawalRequests WithdrawalRequest[]      @relation("WithdrawalRequestAdmin")
   passwordResetTokens   PasswordResetToken[]      @relation("PasswordResetTokenUser")
   gameConfigsUpdated    GameConfig[]              @relation("GameConfigAdmin")
 
@@ -75,6 +77,8 @@ model CreditBalance {
   userId     String   @unique
   balance    Int      @default(0)
   lastUpdated DateTime @updatedAt
+  /// Timestamp of the most recent withdrawal request; used for the 24h cooldown.
+  lastWithdrawalAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -96,6 +100,29 @@ model CreditTransaction {
 
   @@index([userId, createdAt])
   @@index([type])
+}
+
+/// Tracks player withdrawal and buy-credit requests so admins can review,
+/// approve/reject, and mark them complete. Credits are moved only when an
+/// admin processes the request.
+model WithdrawalRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  /// 'WITHDRAWAL' or 'BUY'
+  type      String
+  credits   Int
+  gold      Int
+  status    String   @default("PENDING") // PENDING | COMPLETED | REJECTED
+  adminId   String?
+  processedAt DateTime?
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user    User   @relation("WithdrawalRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  admin   User?  @relation("WithdrawalRequestAdmin", fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
 }
 
 model GameConfig {

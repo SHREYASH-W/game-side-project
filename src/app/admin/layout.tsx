@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { href: '/admin/financials', label: 'Financials' },
   { href: '/admin/analytics', label: 'Analytics' },
   { href: '/admin/audit', label: 'Audit Log' },
+  { href: '/admin/credits/requests', label: 'Credit Requests' },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

@@ -10,12 +10,15 @@ import { requirePlayer } from '@/lib/session-guards';
  *   - 10 credits = 1 gold
  *   - Minimum withdrawal: 500 credits (50 gold)
  *   - Maximum withdrawal: 10,000 credits (1,000 gold)
+ *   - 24-hour cooldown between withdrawals (admin can override)
  * This is a request flow — credits are NOT deducted here. An admin is
  * alerted and completes the payout manually off-platform.
  */
 const withdrawSchema = z.object({
   credits: z.number().int().min(500).max(10_000),
 });
+
+const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
   try {
@@ -40,7 +43,6 @@ export async function POST(request: NextRequest) {
   const { credits } = parsed.data;
   const gold = credits / 10;
 
-  // Verify the player has enough credits to cover the request.
   const balance = await prisma.creditBalance.findUnique({
     where: { userId: user.id },
   });
@@ -51,7 +53,41 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Alert every admin so someone can complete the payout.
+  // 24-hour cooldown check.
+  if (balance.lastWithdrawalAt) {
+    const elapsed = Date.now() - new Date(balance.lastWithdrawalAt).getTime();
+    if (elapsed < COOLDOWN_MS) {
+      const remainingMs = COOLDOWN_MS - elapsed;
+      const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+      return NextResponse.json(
+        {
+          error: 'withdrawal_cooldown',
+          message: `You can withdraw again in about ${remainingHours} hour(s).`,
+          remainingHours,
+        },
+        { status: 400 },
+      );
+    }
+  }
+
+  // Record the request so admins can review and process it.
+  await prisma.withdrawalRequest.create({
+    data: {
+      userId: user.id,
+      type: 'WITHDRAWAL',
+      credits,
+      gold,
+      status: 'PENDING',
+    },
+  });
+
+  // Mark the withdrawal timestamp to start the cooldown.
+  await prisma.creditBalance.update({
+    where: { userId: user.id },
+    data: { lastWithdrawalAt: new Date() },
+  });
+
+  // Alert every admin.
   const admins = await prisma.user.findMany({
     where: { role: 'ADMIN' },
     select: { id: true, username: true },

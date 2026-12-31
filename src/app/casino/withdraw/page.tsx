@@ -10,25 +10,44 @@ const MAX_WITHDRAW = 10_000;
 export default function WithdrawPage() {
   const [credits, setCredits] = useState('');
   const [balance, setBalance] = useState<number | null>(null);
+  const [lastWithdrawalAt, setLastWithdrawalAt] = useState<string | null>(null);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
     void (async () => {
-      const res = await fetch('/api/users/me');
+      const res = await fetch('/api/credits/balance');
       if (res.ok) {
         const data = await res.json();
         setBalance(data.balance ?? null);
+        setLastWithdrawalAt(data.lastWithdrawalAt ?? null);
       }
     })();
   }, []);
 
   const gold = Math.floor(Number(credits) / 10);
   const validCredits = Number(credits) % 10 === 0;
-  const inRange =
-    Number(credits) >= MIN_WITHDRAW && Number(credits) <= MAX_WITHDRAW;
+  const inRange = Number(credits) >= MIN_WITHDRAW && Number(credits) <= MAX_WITHDRAW;
+
+  // Cooldown calculation (24 hours from last withdrawal).
+  let remainingMs = 0;
+  let inCooldown = false;
+  if (lastWithdrawalAt) {
+    remainingMs =
+      24 * 60 * 60 * 1000 - (Date.now() - new Date(lastWithdrawalAt).getTime());
+    if (remainingMs > 0) {
+      inCooldown = true;
+    }
+  }
+  const remainingHours = Math.ceil(remainingMs / (60 * 60 * 1000));
+
   const canSubmit =
-    validCredits && inRange && status !== 'loading' && balance !== null && Number(credits) <= balance;
+    !inCooldown &&
+    validCredits &&
+    inRange &&
+    status !== 'loading' &&
+    balance !== null &&
+    Number(credits) <= balance;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,6 +70,7 @@ export default function WithdrawPage() {
 
       setStatus('success');
       setStatusMsg(data.message ?? 'Withdrawal request sent to admin.');
+      setCredits('');
     } catch {
       setStatus('error');
       setStatusMsg('Network error. Please try again.');
@@ -76,6 +96,24 @@ export default function WithdrawPage() {
           </p>
         </div>
 
+        {/* Cooldown notice */}
+        {inCooldown && (
+          <div className="mb-6 rounded-lg border border-orange/30 bg-orange/10 p-4">
+            <div className="flex items-start gap-3">
+              <span className="text-orange-400 mt-0.5">⏳</span>
+              <div>
+                <p className="text-sm font-semibold text-orange-300">
+                  Cooldown active
+                </p>
+                <p className="text-xs text-orange-200">
+                  You last withdrew less than 24 hours ago. Try again in about{' '}
+                  <span className="font-mono text-orange-400">{remainingHours}h</span>.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="mb-2 block text-sm text-white/60">
@@ -90,7 +128,7 @@ export default function WithdrawPage() {
               step="10"
               placeholder="e.g. 500"
               className="w-full rounded-lg border border-white/20 bg-white/5 px-4 py-3 text-white focus:border-gold focus:outline-none"
-              disabled={status === 'loading'}
+              disabled={status === 'loading' || inCooldown}
             />
             <p className="mt-1 text-xs text-white/40">
               {validCredits
@@ -114,7 +152,7 @@ export default function WithdrawPage() {
 
           <p className="text-xs text-white/40">
             10 credits = 1 gold · Min {MIN_WITHDRAW.toLocaleString()} credits ·
-            Max {MAX_WITHDRAW.toLocaleString()} credits
+            Max {MAX_WITHDRAW.toLocaleString()} credits · 24h cooldown between withdrawals
           </p>
         </form>
       </div>
@@ -135,6 +173,7 @@ export default function WithdrawPage() {
           <li>Submit a withdrawal request for credits you want to convert to gold.</li>
           <li>An admin is alerted and will complete the payout manually.</li>
           <li>Your credits are deducted only when the admin processes the request.</li>
+          <li>One withdrawal per 24 hours (admin can override the cooldown).</li>
         </ul>
       </div>
     </div>

@@ -11,7 +11,7 @@ import { requirePlayer } from '@/lib/session-guards';
  *   - Maximum purchase: 50,000 credits (5,000 gold)
  *   - Player must message "shreyash" in-game to arrange payment / contract.
  * This is a request flow — credits are NOT allocated here. An admin is
- * alerted and completes the purchase manually off-platform.
+ * alerted and completes the sale manually off-platform.
  */
 const buySchema = z.object({
   username: z.string().min(1).max(64),
@@ -42,7 +42,6 @@ export async function POST(request: NextRequest) {
 
   const { username, credits } = parsed.data;
 
-  // The supplied username must match the authenticated player (no impersonation).
   if (username !== user.username) {
     return NextResponse.json(
       { error: 'username_mismatch', message: 'Username does not match your account.' },
@@ -52,7 +51,18 @@ export async function POST(request: NextRequest) {
 
   const gold = credits / 10;
 
-  // Alert every admin so someone can complete the sale.
+  // Record the request so admins can review and process it.
+  await prisma.withdrawalRequest.create({
+    data: {
+      userId: user.id,
+      type: 'BUY',
+      credits,
+      gold,
+      status: 'PENDING',
+    },
+  });
+
+  // Alert every admin.
   const admins = await prisma.user.findMany({
     where: { role: 'ADMIN' },
     select: { id: true, username: true },

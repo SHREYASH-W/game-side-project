@@ -18,5 +18,6 @@ export async function GET() {
     totalWagered: profile?.totalWagered ?? 0,
     totalWon: profile?.totalWon ?? 0,
     gamesPlayed: profile?.gamesPlayed ?? 0,
+    lastWithdrawalAt: balance?.lastWithdrawalAt ?? null,
   });
 }
