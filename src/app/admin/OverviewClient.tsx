@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+
+import { maskEmail } from '@/lib/format';
 import {
   BarChart,
   Bar,
@@ -140,7 +142,7 @@ export function OverviewClient({ stats, chartData, pendingUsers }: Props) {
               >
                 <div>
                   <span className="font-medium text-white">{u.username}</span>
-                  <span className="ml-2 text-sm text-white/40">{u.email}</span>
+                  <span className="ml-2 text-sm text-white/40">{maskEmail(u.email)}</span>
                   <span className="ml-2 text-xs text-white/30">
                     {new Date(u.createdAt).toLocaleDateString()}
                   </span>

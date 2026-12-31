@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { maskEmail } from '@/lib/format';
+
 interface Player {
   id: string;
   username: string;
@@ -261,7 +263,7 @@ export default function PlayersPage() {
                     />
                   </td>
                   <td className="px-4 py-3 font-medium text-white">{p.username}</td>
-                  <td className="px-4 py-3 text-white/60">{p.email}</td>
+                  <td className="px-4 py-3 text-white/60">{maskEmail(p.email)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={p.status} />
                   </td>
@@ -323,7 +325,7 @@ export default function PlayersPage() {
             <h2 className="text-xl font-bold mb-1" style={{ color: '#c9a84c' }}>
               {drawer.user.username}
             </h2>
-            <p className="text-sm text-white/40 mb-4">{drawer.user.email}</p>
+            <p className="text-sm text-white/40 mb-4">{maskEmail(drawer.user.email)}</p>
 
             <div className="grid grid-cols-2 gap-3 mb-6">
               <div className="rounded-lg bg-white/5 px-3 py-2">
