@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Dices, User, Receipt, Trophy, ShieldCheck, Menu, X, Coins,
+  Dices, User, Receipt, Trophy, ShieldCheck, Menu, X, Coins, DollarSign,
 } from '@/components/ui/Icons';
 import clsx from 'clsx';
 
@@ -16,6 +16,8 @@ interface SiteHeaderProps {
 
 const NAV_LINKS = [
   { href: '/casino',       label: 'Lobby',        Icon: Dices   },
+  { href: '/casino/withdraw', label: 'Withdraw',  Icon: DollarSign },
+  { href: '/casino/buy-credits', label: 'Buy Credits', Icon: Coins },
   { href: '/profile',      label: 'Profile',       Icon: User    },
   { href: '/transactions', label: 'Transactions',  Icon: Receipt },
   { href: '/leaderboard',  label: 'Leaderboard',   Icon: Trophy  },
