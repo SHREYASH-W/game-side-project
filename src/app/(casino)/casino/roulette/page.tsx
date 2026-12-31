@@ -50,7 +50,10 @@ export default function RoulettePage() {
       const existing = prev.findIndex((b) => b.type === type && b.value === value);
       if (existing >= 0) {
         const updated = [...prev];
-        updated[existing] = { ...updated[existing], amount: updated[existing].amount + chipDenomination };
+        updated[existing] = {
+          ...updated[existing],
+          amount: updated[existing].amount + chipDenomination,
+        };
         return updated;
       }
       return [...prev, { type: type as BetType, value, amount: chipDenomination }];
@@ -88,21 +91,17 @@ export default function RoulettePage() {
         return;
       }
 
-      // Backend determines the winning number - feed it to the 3D animation
+      // Backend determines the winning number — feed it to the 3D animation
       setWinningNumber(data.result);
       setResult(data);
       setBalance(data.newBalance);
 
-      // Wait for the 3D animation to complete, then clear bets
-      const waitForAnimation = () => {
-        // Animation runs ~4 seconds; clear bets after it settles
-        setTimeout(() => {
-          setBets([]);
-          setSpinning(false);
-          setLoading(false);
-        }, 4200);
-      };
-      waitForAnimation();
+      // Clear bets after the 3D animation settles (~4.2s)
+      setTimeout(() => {
+        setBets([]);
+        setSpinning(false);
+        setLoading(false);
+      }, 4200);
     } catch {
       toastError('Network error', 'Could not reach the server.');
       setSpinning(false);
@@ -125,7 +124,7 @@ export default function RoulettePage() {
         </div>
       )}
 
-      {/* 3D Roulette Scene */}
+      {/* 3D Roulette Scene — single betting interface */}
       <Roulette3DScene
         bets={bets}
         chipDenomination={chipDenomination}
