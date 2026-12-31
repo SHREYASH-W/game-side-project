@@ -488,7 +488,9 @@ async function settleShowdown(
 
   let result: ShowdownResult;
 
-  if (potIsEmpty && prevPotContributions) {
+  if (table.lastShowdownResult) {
+    result = table.lastShowdownResult;
+  } else if (potIsEmpty && prevPotContributions) {
     const prevTotal = Object.values(prevPotContributions).reduce((a, b) => a + b, 0);
     if (prevTotal > 0) {
       // Fold-win path: engine already adjusted stacks (pot minus rake).

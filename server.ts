@@ -3,7 +3,7 @@ import next from 'next';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 
 import { verify } from './src/lib/ticket';
-import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable, listTables, sweepOrphanedPokerLiability } from './src/lib/games/poker/store';
+import { getTable, createTable, listPublicTables, joinTable, actAndSettle, startHandWithSession, leaveTable, listTables } from './src/lib/games/poker/store';
 import { getGameConfig, pokerConfigSchema } from './src/lib/games/config';
 import { refreshTheoreticalRtp } from './src/lib/analytics';
 import { randomBytes } from 'crypto';
@@ -28,16 +28,6 @@ interface AuthSocket extends Socket {
 }
 
 app.prepare().then(async () => {
-  // Poker stacks live only in process memory, so a restart strands every
-  // funded buy-in on the ledger. Sweep the residual liability back to the
-  // players before any table exists in this process (the sweep's own refund
-  // rows zero the liability out, so it can never double-pay).
-  try {
-    await sweepOrphanedPokerLiability();
-  } catch (err) {
-    console.error('[poker] startup liability sweep failed:', err);
-  }
-
   // Recompute and persist every game's theoretical RTP from its live
   // configuration, so the admin analytics always read the current math.
   try {

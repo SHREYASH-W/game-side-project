@@ -1,4 +1,4 @@
-import type { TxType } from '@prisma/client';
+import type { Prisma, PrismaClient, TxType } from '@prisma/client';
 
 import { prisma } from './prisma';
 
@@ -81,8 +81,12 @@ export interface AdjustResult {
 // Platform settings helpers
 // ---------------------------------------------------------------------------
 
-async function getSetting(key: string, fallback: number): Promise<number> {
-  const row = await prisma.platformSetting.findUnique({ where: { key } });
+async function getSetting(
+  key: string,
+  fallback: number,
+  db: PrismaClient | Prisma.TransactionClient = prisma,
+): Promise<number> {
+  const row = await db.platformSetting.findUnique({ where: { key } });
   if (!row) return fallback;
   const val = row.value;
   if (typeof val === 'number') return val;
@@ -100,96 +104,80 @@ export const CreditService = {
    * Uses a serializable transaction to prevent races.
    */
   async adjust(opts: AdjustOptions): Promise<AdjustResult> {
+    return prisma.$transaction(
+      (tx) => CreditService.adjustInTransaction(tx, opts),
+      { isolationLevel: 'Serializable' },
+    );
+  },
+
+  /** Apply a credit change within a caller's transaction (e.g. poker buy-in + table state). */
+  async adjustInTransaction(
+    tx: Prisma.TransactionClient,
+    opts: AdjustOptions,
+  ): Promise<AdjustResult> {
     const { userId, amount, type, reason, adminId, idempotencyKey, bypassMinimum } = opts;
 
     if (amount === 0) {
       throw new CreditError('ZERO_AMOUNT', 'Amount must not be zero.');
     }
 
-    return prisma.$transaction(
-      async (tx) => {
-        // --- idempotency check ---
-        if (idempotencyKey) {
-          const existing = await tx.creditTransaction.findUnique({
-            where: { idempotencyKey },
-          });
-          if (existing) {
-            return {
-              transactionId: existing.id,
-              previousBalance: existing.previousBalance,
-              newBalance: existing.newBalance,
-              duplicate: true,
-            };
-          }
-        }
+    if (idempotencyKey) {
+      const existing = await tx.creditTransaction.findUnique({ where: { idempotencyKey } });
+      if (existing) {
+        return {
+          transactionId: existing.id,
+          previousBalance: existing.previousBalance,
+          newBalance: existing.newBalance,
+          duplicate: true,
+        };
+      }
+    }
 
-        // --- row-level lock via SELECT ... FOR UPDATE ---
-        const rows = await tx.$queryRaw<{ balance: number }[]>`
-          SELECT balance FROM "CreditBalance"
-          WHERE "userId" = ${userId}
-          FOR UPDATE
-        `;
+    // Row-level lock prevents concurrent operations from overdrawing a balance.
+    const rows = await tx.$queryRaw<{ balance: number }[]>`
+      SELECT balance FROM "CreditBalance"
+      WHERE "userId" = ${userId}
+      FOR UPDATE
+    `;
+    if (rows.length === 0) {
+      throw new CreditError('USER_NOT_FOUND', `No CreditBalance found for user ${userId}.`);
+    }
 
-        if (rows.length === 0) {
-          throw new CreditError('USER_NOT_FOUND', `No CreditBalance found for user ${userId}.`);
-        }
+    const previousBalance = rows[0].balance;
+    const minBalance = await getSetting('minimumBalance', 0, tx);
+    const maxBalance = await getSetting('maximumBalance', 10_000_000, tx);
+    const check = computeNewBalance(previousBalance, amount, minBalance, maxBalance, bypassMinimum);
+    if (!check.ok) throw new CreditError(check.code, check.message);
+    const { newBalance } = check;
 
-        const previousBalance = rows[0].balance;
+    await tx.creditBalance.update({ where: { userId }, data: { balance: newBalance } });
 
-        // --- fetch platform limits ---
-        const minBalance = await getSetting('minimumBalance', 0);
-        const maxBalance = await getSetting('maximumBalance', 10_000_000);
+    if (type === 'BET') {
+      await tx.playerProfile.update({
+        where: { userId },
+        data: { totalWagered: { increment: Math.abs(amount) } },
+      });
+    } else if (type === 'WIN' && !(reason ?? '').startsWith('poker')) {
+      await tx.playerProfile.update({
+        where: { userId },
+        data: { totalWon: { increment: Math.abs(amount) } },
+      });
+    }
 
-        // --- bounds check ---
-        const check = computeNewBalance(previousBalance, amount, minBalance, maxBalance, bypassMinimum);
-        if (!check.ok) {
-          throw new CreditError(check.code, check.message);
-        }
-        const { newBalance } = check;
-
-        // --- update balance ---
-        await tx.creditBalance.update({
-          where: { userId },
-          data: { balance: newBalance },
-        });
-
-        // --- update PlayerProfile stats ---
-        if (type === 'BET') {
-          await tx.playerProfile.update({
-            where: { userId },
-            data: { totalWagered: { increment: Math.abs(amount) } },
-          });
-        } else if (type === 'WIN') {
-          // Poker-prefixed WIN rows are stack-refund flows (reasons carrying
-          // the 'poker' prefix are excluded from the bankroll profit base and
-          // from player win statistics), so they must not inflate totalWon.
-          const isPokerLedgerRow = (reason ?? '').startsWith('poker');
-          if (!isPokerLedgerRow) {
-            await tx.playerProfile.update({
-              where: { userId },
-              data: { totalWon: { increment: Math.abs(amount) } },
-            });
-          }
-        }
-
-        // --- write ledger row ---
-        const ledger = await tx.creditTransaction.create({
-          data: {
-            userId,
-            amount,
-            type,
-            previousBalance,
-            newBalance,
-            adminId: adminId ?? null,
-            reason,
-            idempotencyKey: idempotencyKey ?? null,
-          },
-        });
-
-        return { transactionId: ledger.id, previousBalance, newBalance };
+    const ledger = await tx.creditTransaction.create({
+      data: {
+        userId,
+        amount,
+        type,
+        previousBalance,
+        newBalance,
+        adminId: adminId ?? null,
+        reason,
+        idempotencyKey: idempotencyKey ?? null,
       },
-      { isolationLevel: 'Serializable' },
-    );
+    });
+
+    return { transactionId: ledger.id, previousBalance, newBalance };
   },
 
   // -------------------------------------------------------------------------

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
 
 export interface PokerSeat {
   userId: string;
@@ -27,14 +26,9 @@ export interface PokerTableState {
   dealerButton: number;
   actedSet: string[];
   handNo: number;
-  /** Transparent table rake configuration and rake taken from this hand. */
   rakePercent?: number;
   rakeCap?: number;
   handRake?: number;
-}
-
-interface PlayerSnapshot {
-  tableState: PokerTableState;
 }
 
 interface ChatMessage {
@@ -46,6 +40,14 @@ interface ChatMessage {
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
+type Snapshot = { tableState: PokerTableState; chat: ChatMessage[] };
+type PokerAction = 'fold' | 'check' | 'call' | 'bet' | 'raise';
+
+/**
+ * Amplify Gen 3 hosting does not run a custom Socket.IO listener. Poker table
+ * state is durable in Amplify Postgres, so this hook joins over HTTP and polls
+ * for updates instead of opening a WebSocket.
+ */
 export function useTableSocket(tableId: string, options: {
   buyIn: number;
   joinCode?: string;
@@ -54,87 +56,132 @@ export function useTableSocket(tableId: string, options: {
   const [tableState, setTableState] = useState<PokerTableState | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [socketError, setSocketError] = useState<string | null>(null);
-  const socketRef = useRef<Socket | null>(null);
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stoppedRef = useRef(false);
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const applySnapshot = useCallback((snapshot: Snapshot) => {
+    setTableState(snapshot.tableState);
+    setChat(snapshot.chat ?? []);
+  }, []);
 
   const connect = useCallback(async () => {
+    stoppedRef.current = false;
     setStatus('connecting');
     setSocketError(null);
 
     try {
-      // Get a fresh ticket
-      const ticketRes = await fetch('/api/games/poker/ticket', { method: 'POST' });
-      if (!ticketRes.ok) {
-        setStatus('error');
-        setSocketError('Failed to get connection ticket');
-        return;
+      const joined = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/join`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buyIn: options.buyIn, joinCode: options.joinCode }),
+      });
+      const joinedData = await joined.json();
+      if (!joined.ok) {
+        throw new Error(joinedData.message ?? joinedData.error ?? 'Could not join poker table.');
       }
-      const { ticket } = await ticketRes.json();
+      if (stoppedRef.current) return;
+      applySnapshot(joinedData as Snapshot);
+      setStatus('connected');
 
-      const socket = io({
-        auth: { ticket },
-        reconnection: false,
-      });
-
-      socketRef.current = socket;
-
-      socket.on('connect', () => {
-        setStatus('connected');
-        socket.emit('table:join', { tableId, buyIn: options.buyIn, joinCode: options.joinCode });
-      });
-
-      socket.on('table:state', (snap: PlayerSnapshot) => {
-        setTableState(snap.tableState);
-      });
-
-      socket.on('table:chat', (msg: ChatMessage) => {
-        setChat((prev) => [...prev.slice(-99), msg]);
-      });
-
-      socket.on('error', (err: { message: string }) => {
-        setSocketError(err.message);
-      });
-
-      socket.on('disconnect', (reason: string) => {
-        setStatus('disconnected');
-        if (reason !== 'io client disconnect') {
-          // Auto-reconnect after 2 seconds
-          reconnectTimer.current = setTimeout(connect, 2000);
+      const poll = async () => {
+        if (stoppedRef.current) return;
+        try {
+          const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}`, {
+            cache: 'no-store',
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message ?? data.error ?? 'Could not refresh poker table.');
+          if (stoppedRef.current) return;
+          applySnapshot(data as Snapshot);
+          setStatus('connected');
+          setSocketError(null);
+        } catch (error) {
+          if (!stoppedRef.current) {
+            setStatus('error');
+            setSocketError(error instanceof Error ? error.message : 'Could not refresh poker table.');
+          }
+        } finally {
+          if (!stoppedRef.current) pollTimer.current = setTimeout(poll, 1000);
         }
-      });
-
-      socket.on('connect_error', (err: Error) => {
+      };
+      pollTimer.current = setTimeout(poll, 1000);
+    } catch (error) {
+      if (!stoppedRef.current) {
         setStatus('error');
-        setSocketError(err.message);
-        // Retry after 3 seconds
-        reconnectTimer.current = setTimeout(connect, 3000);
-      });
-    } catch {
-      setStatus('error');
-      setSocketError('Connection failed');
-      reconnectTimer.current = setTimeout(connect, 3000);
+        setSocketError(error instanceof Error ? error.message : 'Could not join poker table.');
+      }
     }
-  }, [tableId, options.buyIn, options.joinCode]);
+  }, [applySnapshot, options.buyIn, options.joinCode, tableId]);
 
   useEffect(() => {
-    connect();
+    void connect();
     return () => {
-      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
-      socketRef.current?.disconnect();
+      stoppedRef.current = true;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
     };
   }, [connect]);
 
-  const act = useCallback((action: string, amount?: number) => {
-    socketRef.current?.emit('table:act', { tableId, action, amount });
+  const act = useCallback(async (action: PokerAction, amount = 0) => {
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, amount }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Poker action failed.');
+      applySnapshot(data as Snapshot);
+      setSocketError(null);
+    } catch (error) {
+      setSocketError(error instanceof Error ? error.message : 'Poker action failed.');
+    }
+  }, [applySnapshot, tableId]);
+
+  const sendChat = useCallback(async (message: string) => {
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Could not send chat.');
+      applySnapshot(data as Snapshot);
+    } catch (error) {
+      setSocketError(error instanceof Error ? error.message : 'Could not send chat.');
+    }
+  }, [applySnapshot, tableId]);
+
+  const nextHand = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/next-hand`, {
+        method: 'POST',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Could not start the next hand.');
+      applySnapshot(data as Snapshot);
+      setSocketError(null);
+    } catch (error) {
+      setSocketError(error instanceof Error ? error.message : 'Could not start the next hand.');
+    }
+  }, [applySnapshot, tableId]);
+
+  const leave = useCallback(async (): Promise<boolean> => {
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/leave`, {
+        method: 'POST',
+        keepalive: true,
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Could not leave poker table.');
+      stoppedRef.current = true;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      return true;
+    } catch (error) {
+      setSocketError(error instanceof Error ? error.message : 'Could not leave poker table.');
+      return false;
+    }
   }, [tableId]);
 
-  const sendChat = useCallback((message: string) => {
-    socketRef.current?.emit('table:chat', { tableId, message });
-  }, [tableId]);
-
-  const leave = useCallback(() => {
-    socketRef.current?.emit('table:leave', { tableId });
-  }, [tableId]);
-
-  return { status, tableState, chat, socketError, act, sendChat, leave };
+  return { status, tableState, chat, socketError, act, sendChat, nextHand, leave };
 }

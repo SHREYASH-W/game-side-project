@@ -136,6 +136,27 @@ model GameSession {
   @@index([gameSlug, startedAt])
 }
 
+model PokerTable {
+  id                 String   @id
+  createdByUserId    String
+  name               String
+  isPrivate          Boolean  @default(false)
+  joinCode           String?  @unique
+  maxSeats           Int
+  smallBlind         Int
+  bigBlind           Int
+  rakePercent        Float    @default(0)
+  rakeCap            Int      @default(0)
+  state              Json
+  chat               Json     @default("[]")
+  liabilityDeducted  Int      @default(0)
+  liabilityRefunded  Int      @default(0)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([isPrivate, createdAt])
+}
+
 model Bet {
   id             String   @id @default(cuid())
   sessionId      String

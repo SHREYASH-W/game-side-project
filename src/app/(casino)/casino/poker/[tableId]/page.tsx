@@ -143,7 +143,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const buyIn = parseInt(searchParams.get('buyIn') ?? '500', 10);
   const joinCode = searchParams.get('joinCode') ?? undefined;
 
-  const { status, tableState, chat, socketError, act, sendChat, leave } = useTableSocket(tableId, {
+  const { status, tableState, chat, socketError, act, sendChat, nextHand, leave } = useTableSocket(tableId, {
     buyIn,
     joinCode,
   });
@@ -170,9 +170,8 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
     ? Math.max(0, (tableState?.currentBet ?? 0) - (tableState?.potContributions[viewerSeat?.userId ?? ''] ?? 0))
     : 0;
 
-  const handleLeave = () => {
-    leave();
-    router.push('/casino/poker');
+  const handleLeave = async () => {
+    if (await leave()) router.push('/casino/poker');
   };
 
   const handleChat = () => {
@@ -193,7 +192,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   if (status === 'error' && socketError) {
     return (
       <div className="flex flex-col h-64 items-center justify-center gap-4">
-        <p className="text-red-400">Connection error: {socketError}</p>
+        <p className="text-red-400">Table error: {socketError}</p>
         <button onClick={() => router.push('/casino/poker')} className="text-gold underline">
           Back to Lobby
         </button>
@@ -286,6 +285,17 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           </motion.div>
         )}
       </AnimatePresence>
+
+      {tableState?.phase === 'showdown' && tableState.seats.filter(Boolean).length >= 2 && (
+        <div className="text-center">
+          <button
+            onClick={() => void nextHand()}
+            className="rounded-xl bg-gold px-8 py-3 font-bold text-background transition-colors hover:bg-gold-light"
+          >
+            Deal Next Hand
+          </button>
+        </div>
+      )}
 
       {/* Action bar */}
       {isMyTurn && (

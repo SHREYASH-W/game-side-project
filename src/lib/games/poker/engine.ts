@@ -106,12 +106,22 @@ export class PokerTable {
   sessionId?: string;
   /** Rake actually retained by the house from the current hand's pots. */
   handRake: number;
+  /** Result produced by the action that ended the current hand, if any. */
+  lastShowdownResult?: ShowdownResult;
 
   private smallBlind: number;
   private bigBlind: number;
   private rakePercent: number;
   private rakeCap: number;
   private shuffleFn: ShuffleFn;
+
+  get smallBlindAmount(): number {
+    return this.smallBlind;
+  }
+
+  get bigBlindAmount(): number {
+    return this.bigBlind;
+  }
 
   constructor(opts: {
     id: string;
@@ -150,12 +160,45 @@ export class PokerTable {
     this.handRake = 0;
   }
 
+  /** Rehydrate a table snapshot loaded from the durable PokerTable row. */
+  static fromState(
+    state: PokerTableState,
+    config: { smallBlind: number; bigBlind: number },
+  ): PokerTable {
+    const table = new PokerTable({
+      id: state.id,
+      name: state.name,
+      isPrivate: state.isPrivate,
+      joinCode: state.joinCode,
+      maxSeats: state.maxSeats,
+      smallBlind: config.smallBlind,
+      bigBlind: config.bigBlind,
+      rakePercent: state.rakePercent,
+      rakeCap: state.rakeCap,
+    });
+
+    table.seats = state.seats;
+    table.deck = state.deck;
+    table.community = state.community;
+    table.potContributions = state.potContributions;
+    table.currentPlayerIndex = state.currentPlayerIndex;
+    table.phase = state.phase;
+    table.currentBet = state.currentBet;
+    table.minRaise = state.minRaise;
+    table.dealerButton = state.dealerButton;
+    table.actedSet = state.actedSet;
+    table.handNo = state.handNo;
+    table.sessionId = state.sessionId;
+    table.handRake = state.handRake;
+    return table;
+  }
+
   // -------------------------------------------------------------------------
   // Seat management
   // -------------------------------------------------------------------------
 
   join(userId: string, username: string, buyIn: number): number {
-    if (this.phase !== 'waiting') {
+    if (this.phase !== 'waiting' && this.phase !== 'showdown') {
       throw new PokerError('Cannot join a hand in progress');
     }
     if (this.seatFor(userId) !== null) {
@@ -199,6 +242,7 @@ export class PokerTable {
     this.community = [];
     this.potContributions = {};
     this.handRake = 0;
+    this.lastShowdownResult = undefined;
     this.actedSet = [];
     this.currentBet = 0;
     this.minRaise = this.bigBlind;
@@ -319,12 +363,7 @@ export class PokerTable {
     // Check if only one player remains (everyone else folded)
     const remaining = this.activeSeats().filter((s) => !s.folded);
     if (remaining.length === 1) {
-      // Award the pot minus the transparent table rake to the last player standing
-      const pot = Object.values(this.potContributions).reduce((a, b) => a + b, 0);
-      const rake = this.takeRake(pot);
-      remaining[0].stack += pot - rake;
-      this.potContributions = {};
-      this.phase = 'showdown';
+      this.awardUncontested(remaining[0]);
       return;
     }
 
@@ -334,6 +373,37 @@ export class PokerTable {
     } else {
       this.moveToNextPlayer();
     }
+  }
+
+  /** Fold a disconnected player's hand without requiring it to be their turn. */
+  forceFold(userId: string): void {
+    if (this.phase === 'waiting' || this.phase === 'showdown') return;
+    const seat = this.seatFor(userId);
+    if (!seat || seat.folded) return;
+
+    const wasCurrentPlayer = this.currentPlayerIndex === seat.seatIndex;
+    seat.folded = true;
+    if (!this.actedSet.includes(userId)) this.actedSet.push(userId);
+
+    const remaining = this.activeSeats().filter((activeSeat) => !activeSeat.folded);
+    if (remaining.length === 1) {
+      this.awardUncontested(remaining[0]);
+    } else if (wasCurrentPlayer) {
+      if (this.isBettingRoundOver()) this.advancePhase();
+      else this.moveToNextPlayer();
+    }
+  }
+
+  private awardUncontested(winner: Seat): void {
+    const pot = Object.values(this.potContributions).reduce((sum, amount) => sum + amount, 0);
+    const rake = this.takeRake(pot);
+    winner.stack += pot - rake;
+    this.lastShowdownResult = {
+      pots: [{ amount: pot, rake, winnerIds: [winner.userId], contribution: pot }],
+      handRanks: {},
+    };
+    this.potContributions = {};
+    this.phase = 'showdown';
   }
 
   private isBettingRoundOver(): boolean {
@@ -426,6 +496,7 @@ export class PokerTable {
         handRanks: {},
       };
       this.potContributions = {};
+      this.lastShowdownResult = result;
       return result;
     }
 
@@ -471,7 +542,9 @@ export class PokerTable {
 
     this.potContributions = {};
 
-    return { pots: awardedPots, handRanks };
+    const result = { pots: awardedPots, handRanks };
+    this.lastShowdownResult = result;
+    return result;
   }
 
   // -------------------------------------------------------------------------

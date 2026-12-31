@@ -13,7 +13,7 @@ A full-stack casino simulation platform built for demonstration and portfolio pu
 | Framework | Next.js 15 App Router |
 | Language | TypeScript |
 | Database | AWS Amplify managed PostgreSQL 17 + Prisma (driver adapter) |
-| Realtime | Socket.io |
+| Multiplayer poker | Amplify PostgreSQL-backed HTTP API with 1-second polling |
 | Auth | NextAuth.js v5 (app-owned `User` table) |
 | Charts | Recharts |
 | Styling | Tailwind CSS |
@@ -104,11 +104,7 @@ This applies `migrations/`, starts PostgreSQL and prints the local backend URL a
 AMPLIFY_LOCAL_BACKEND_URL=<local backend URL printed by local run> npm run db:seed
 ```
 
-To run the Socket.io server (multiplayer poker) alongside the local backend:
-
-```bash
-AMPLIFY_LOCAL_BACKEND_URL=<local backend URL> npm run dev:socket
-```
+Poker tables are stored in the Amplify PostgreSQL database and refreshed over HTTP polling, so the same flow works in Amplify and local development without a separate Socket.IO listener.
 
 ---
 

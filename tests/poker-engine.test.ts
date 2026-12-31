@@ -51,6 +51,19 @@ describe('PokerTable — join and leave', () => {
     table.leave('alice');
     expect(table.activeSeats()).toHaveLength(0);
   });
+
+  it('rehydrates a serialized table with the same game state', () => {
+    const table = makeTable();
+    table.join('alice', 'Alice', 1000);
+    table.join('bob', 'Bob', 1000);
+    table.startHand();
+
+    const persisted = JSON.parse(JSON.stringify(table.toState()));
+    const restored = PokerTable.fromState(persisted, { smallBlind: 5, bigBlind: 10 });
+
+    expect(restored.toState()).toEqual(table.toState());
+    expect(restored.snapshot('alice')).toEqual(table.snapshot('alice'));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -126,6 +139,25 @@ describe('PokerTable — fold preflop awards pot', () => {
 
     const otherAfter = table.seatFor(other.userId)!;
     expect(otherAfter.stack).toBe(otherStackBefore + pot);
+    expect(table.lastShowdownResult?.pots[0]?.winnerIds).toEqual([other.userId]);
+  });
+
+  it('force-folds a disconnected current player and records the winner', () => {
+    const table = makeTable();
+    table.join('alice', 'Alice', 1000);
+    table.join('bob', 'Bob', 1000);
+    table.startHand();
+
+    const departing = currentSeat(table);
+    const winner = table.activeSeats().find((seat) => seat.userId !== departing.userId)!;
+    const pot = Object.values(table.potContributions).reduce((sum, amount) => sum + amount, 0);
+    const winnerStack = winner.stack;
+
+    table.forceFold(departing.userId);
+
+    expect(table.phase).toBe('showdown');
+    expect(winner.stack).toBe(winnerStack + pot);
+    expect(table.lastShowdownResult?.pots[0]?.winnerIds).toEqual([winner.userId]);
   });
 });
 

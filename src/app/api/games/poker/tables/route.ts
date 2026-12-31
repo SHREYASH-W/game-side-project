@@ -2,9 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { randomBytes } from 'crypto';
 
+import { checkCsrf } from '@/lib/csrf';
 import { requirePlayer } from '@/lib/session-guards';
 import { getGameConfig, pokerConfigSchema } from '@/lib/games/config';
-import { createTable, listPublicTables } from '@/lib/games/poker/store';
+import { createPersistentPokerTable, listPersistentPublicTables } from '@/lib/games/poker/durable-store';
 import { mapGameError } from '@/lib/games/response';
 
 function generateTableId(): string {
@@ -23,7 +24,7 @@ const createTableSchema = z.object({
 
 export async function GET() {
   try {
-    const tables = listPublicTables();
+    const tables = await listPersistentPublicTables();
     return NextResponse.json({ tables });
   } catch (err) {
     return mapGameError(err);
@@ -31,9 +32,13 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const csrfError = checkCsrf(request);
+  if (csrfError) return csrfError;
+
   try {
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
+    const { user } = guard;
 
     const config = await getGameConfig('poker');
     const pokerConfig = pokerConfigSchema.parse(config.parsedConfig);
@@ -64,8 +69,9 @@ export async function POST(request: NextRequest) {
 
     const joinCode = isPrivate ? generateJoinCode() : undefined;
 
-    const table = createTable({
+    const table = await createPersistentPokerTable({
       id: generateTableId(),
+      createdByUserId: user.id,
       name,
       isPrivate,
       joinCode,
