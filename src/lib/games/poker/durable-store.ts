@@ -44,7 +44,7 @@ export interface PokerChatMessage {
 export interface PersistentPokerSnapshot {
   tableState: PlayerSnapshot['tableState'];
   chat: PokerChatMessage[];
-  isHost: boolean;
+  canDelete: boolean;
 }
 
 function asJson(value: unknown): Prisma.InputJsonValue {
@@ -271,12 +271,12 @@ export async function createPersistentPokerTable(input: {
   return table;
 }
 
-export async function listPersistentPublicTables(userId: string): Promise<{
+export async function listPersistentPublicTables(userId: string, isAdmin: boolean): Promise<{
   id: string;
   name: string;
   occupiedSeats: number;
   maxSeats: number;
-  isHost: boolean;
+  canDelete: boolean;
 }[]> {
   const rows = await prisma.pokerTable.findMany({
     where: { isPrivate: false },
@@ -290,7 +290,7 @@ export async function listPersistentPublicTables(userId: string): Promise<{
       name: row.name,
       maxSeats: row.maxSeats,
       occupiedSeats: state.seats.filter(Boolean).length,
-      isHost: row.createdByUserId === userId,
+      canDelete: isAdmin || row.createdByUserId === userId,
     };
   });
 }
@@ -301,6 +301,7 @@ export async function joinPersistentPokerTable(input: {
   username: string;
   buyIn: number;
   joinCode?: string;
+  isAdmin: boolean;
 }): Promise<PersistentPokerSnapshot> {
   return prisma.$transaction(async (tx) => {
     const row = await lockTable(tx, input.tableId);
@@ -338,7 +339,7 @@ export async function joinPersistentPokerTable(input: {
     return {
       tableState: table.snapshot(input.userId).tableState,
       chat: chatFromJson(row.chat),
-      isHost: row.createdByUserId === input.userId,
+      canDelete: input.isAdmin || row.createdByUserId === input.userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -351,6 +352,7 @@ async function loadPokerConfig() {
 export async function getPersistentPokerSnapshot(
   tableId: string,
   userId: string,
+  isAdmin: boolean,
 ): Promise<PersistentPokerSnapshot> {
   const row = await prisma.pokerTable.findUnique({ where: { id: tableId } });
   if (!row) throw new PokerError('Table not found');
@@ -359,7 +361,7 @@ export async function getPersistentPokerSnapshot(
   return {
     tableState: table.snapshot(userId).tableState,
     chat: chatFromJson(row.chat),
-    isHost: row.createdByUserId === userId,
+    canDelete: isAdmin || row.createdByUserId === userId,
   };
 }
 
@@ -368,6 +370,7 @@ export async function actPersistentPokerTable(input: {
   userId: string;
   action: Action;
   amount: number;
+  isAdmin: boolean;
 }): Promise<PersistentPokerSnapshot> {
   const pokerConfig = await loadPokerConfig();
   return prisma.$transaction(async (tx) => {
@@ -402,7 +405,7 @@ export async function actPersistentPokerTable(input: {
     return {
       tableState: table.snapshot(input.userId).tableState,
       chat: chatFromJson(row.chat),
-      isHost: row.createdByUserId === input.userId,
+      canDelete: input.isAdmin || row.createdByUserId === input.userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -410,6 +413,7 @@ export async function actPersistentPokerTable(input: {
 export async function startNextPersistentPokerHand(
   tableId: string,
   userId: string,
+  isAdmin: boolean,
 ): Promise<PersistentPokerSnapshot> {
   return prisma.$transaction(async (tx) => {
     const row = await lockTable(tx, tableId);
@@ -422,7 +426,7 @@ export async function startNextPersistentPokerHand(
     return {
       tableState: table.snapshot(userId).tableState,
       chat: chatFromJson(row.chat),
-      isHost: row.createdByUserId === userId,
+      canDelete: isAdmin || row.createdByUserId === userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -467,10 +471,10 @@ export async function leavePersistentPokerTable(tableId: string, userId: string)
   }, { isolationLevel: 'Serializable' });
 }
 
-export async function deletePersistentPokerTable(tableId: string, userId: string): Promise<void> {
+export async function deletePersistentPokerTable(tableId: string, userId: string, isAdmin: boolean): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const row = await lockTable(tx, tableId);
-    if (row.createdByUserId !== userId) throw new PokerError('Only the table host can delete it.');
+    if (!isAdmin && row.createdByUserId !== userId) throw new PokerError('Only the table host can delete it.');
 
     const table = stateFromRow(row);
     if (table.phase !== 'waiting' && table.phase !== 'showdown') {
@@ -507,6 +511,7 @@ export async function sendPersistentPokerChat(input: {
   userId: string;
   username: string;
   message: string;
+  isAdmin: boolean;
 }): Promise<PersistentPokerSnapshot> {
   const message = input.message.replace(/[<>]/g, '').trim().slice(0, 200);
   if (!message) throw new PokerError('Message is empty');
@@ -530,7 +535,7 @@ export async function sendPersistentPokerChat(input: {
     return {
       tableState: table.snapshot(input.userId).tableState,
       chat: boundedChat,
-      isHost: row.createdByUserId === input.userId,
+      canDelete: input.isAdmin || row.createdByUserId === input.userId,
     };
   }, { isolationLevel: 'Serializable' });
 }

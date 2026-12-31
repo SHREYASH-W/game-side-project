@@ -11,7 +11,7 @@ interface TableInfo {
   name: string;
   occupiedSeats: number;
   maxSeats: number;
-  isHost: boolean;
+  canDelete: boolean;
 }
 
 export default function PokerLobbyPage() {
@@ -144,7 +144,7 @@ export default function PokerLobbyPage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  {t.isHost && (
+                  {t.canDelete && (
                     <button
                       onClick={() => void handleDeleteTable(t.id)}
                       disabled={deletingTableId === t.id}

@@ -37,6 +37,7 @@ export async function POST(
       username: guard.user.username,
       buyIn: parsed.data.buyIn,
       joinCode: parsed.data.joinCode,
+      isAdmin: guard.user.role === 'ADMIN',
     });
     return NextResponse.json(snapshot);
   } catch (error) {

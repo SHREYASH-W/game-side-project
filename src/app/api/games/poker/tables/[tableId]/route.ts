@@ -13,7 +13,7 @@ export async function GET(
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
     const { tableId } = await context.params;
-    const snapshot = await getPersistentPokerSnapshot(tableId, guard.user.id);
+    const snapshot = await getPersistentPokerSnapshot(tableId, guard.user.id, guard.user.role === 'ADMIN');
     return NextResponse.json(snapshot);
   } catch (error) {
     return mapPokerRouteError(error);
@@ -31,7 +31,7 @@ export async function DELETE(
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
     const { tableId } = await context.params;
-    await deletePersistentPokerTable(tableId, guard.user.id);
+    await deletePersistentPokerTable(tableId, guard.user.id, guard.user.role === 'ADMIN');
     return NextResponse.json({ ok: true, deleted: true });
   } catch (error) {
     return mapPokerRouteError(error);

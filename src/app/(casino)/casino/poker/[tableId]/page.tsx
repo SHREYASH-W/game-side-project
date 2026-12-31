@@ -143,7 +143,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const buyIn = parseInt(searchParams.get('buyIn') ?? '500', 10);
   const joinCode = searchParams.get('joinCode') ?? undefined;
 
-  const { status, tableState, chat, isHost, socketError, act, sendChat, nextHand, leave, deleteTable } = useTableSocket(tableId, {
+  const { status, tableState, chat, canDelete, socketError, act, sendChat, nextHand, leave, deleteTable } = useTableSocket(tableId, {
     buyIn,
     joinCode,
   });
@@ -229,7 +229,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           >
             Chat
           </button>
-          {isHost && (
+          {canDelete && (
             <button
               onClick={handleDelete}
               className="rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"

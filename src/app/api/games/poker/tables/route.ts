@@ -26,7 +26,7 @@ export async function GET() {
   try {
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
-    const tables = await listPersistentPublicTables(guard.user.id);
+    const tables = await listPersistentPublicTables(guard.user.id, guard.user.role === 'ADMIN');
     return NextResponse.json({ tables });
   } catch (err) {
     return mapGameError(err);

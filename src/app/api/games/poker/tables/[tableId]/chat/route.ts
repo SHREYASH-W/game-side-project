@@ -33,6 +33,7 @@ export async function POST(
       userId: guard.user.id,
       username: guard.user.username,
       message: parsed.data.message,
+      isAdmin: guard.user.role === 'ADMIN',
     });
     return NextResponse.json(snapshot);
   } catch (error) {

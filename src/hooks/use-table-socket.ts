@@ -40,7 +40,7 @@ interface ChatMessage {
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-type Snapshot = { tableState: PokerTableState; chat: ChatMessage[]; isHost: boolean };
+type Snapshot = { tableState: PokerTableState; chat: ChatMessage[]; canDelete: boolean };
 type PokerAction = 'fold' | 'check' | 'call' | 'bet' | 'raise';
 
 /**
@@ -55,7 +55,7 @@ export function useTableSocket(tableId: string, options: {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [tableState, setTableState] = useState<PokerTableState | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
-  const [isHost, setIsHost] = useState(false);
+  const [canDelete, setCanDelete] = useState(false);
   const [socketError, setSocketError] = useState<string | null>(null);
   const stoppedRef = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -63,7 +63,7 @@ export function useTableSocket(tableId: string, options: {
   const applySnapshot = useCallback((snapshot: Snapshot) => {
     setTableState(snapshot.tableState);
     setChat(snapshot.chat ?? []);
-    setIsHost(snapshot.isHost ?? false);
+    setCanDelete(snapshot.canDelete ?? false);
   }, []);
 
   const connect = useCallback(async () => {
@@ -201,5 +201,5 @@ export function useTableSocket(tableId: string, options: {
     }
   }, [tableId]);
 
-  return { status, tableState, chat, isHost, socketError, act, sendChat, nextHand, leave, deleteTable };
+  return { status, tableState, chat, canDelete, socketError, act, sendChat, nextHand, leave, deleteTable };
 }
