@@ -24,7 +24,9 @@ const createTableSchema = z.object({
 
 export async function GET() {
   try {
-    const tables = await listPersistentPublicTables();
+    const guard = await requirePlayer();
+    if (guard.response) return guard.response;
+    const tables = await listPersistentPublicTables(guard.user.id);
     return NextResponse.json({ tables });
   } catch (err) {
     return mapGameError(err);

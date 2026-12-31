@@ -44,6 +44,7 @@ export interface PokerChatMessage {
 export interface PersistentPokerSnapshot {
   tableState: PlayerSnapshot['tableState'];
   chat: PokerChatMessage[];
+  isHost: boolean;
 }
 
 function asJson(value: unknown): Prisma.InputJsonValue {
@@ -270,16 +271,17 @@ export async function createPersistentPokerTable(input: {
   return table;
 }
 
-export async function listPersistentPublicTables(): Promise<{
+export async function listPersistentPublicTables(userId: string): Promise<{
   id: string;
   name: string;
   occupiedSeats: number;
   maxSeats: number;
+  isHost: boolean;
 }[]> {
   const rows = await prisma.pokerTable.findMany({
     where: { isPrivate: false },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, name: true, maxSeats: true, state: true },
+    select: { id: true, name: true, maxSeats: true, state: true, createdByUserId: true },
   });
   return rows.map((row) => {
     const state = row.state as unknown as PokerTableState;
@@ -288,6 +290,7 @@ export async function listPersistentPublicTables(): Promise<{
       name: row.name,
       maxSeats: row.maxSeats,
       occupiedSeats: state.seats.filter(Boolean).length,
+      isHost: row.createdByUserId === userId,
     };
   });
 }
@@ -335,6 +338,7 @@ export async function joinPersistentPokerTable(input: {
     return {
       tableState: table.snapshot(input.userId).tableState,
       chat: chatFromJson(row.chat),
+      isHost: row.createdByUserId === input.userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -355,6 +359,7 @@ export async function getPersistentPokerSnapshot(
   return {
     tableState: table.snapshot(userId).tableState,
     chat: chatFromJson(row.chat),
+    isHost: row.createdByUserId === userId,
   };
 }
 
@@ -397,6 +402,7 @@ export async function actPersistentPokerTable(input: {
     return {
       tableState: table.snapshot(input.userId).tableState,
       chat: chatFromJson(row.chat),
+      isHost: row.createdByUserId === input.userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -416,6 +422,7 @@ export async function startNextPersistentPokerHand(
     return {
       tableState: table.snapshot(userId).tableState,
       chat: chatFromJson(row.chat),
+      isHost: row.createdByUserId === userId,
     };
   }, { isolationLevel: 'Serializable' });
 }
@@ -460,6 +467,41 @@ export async function leavePersistentPokerTable(tableId: string, userId: string)
   }, { isolationLevel: 'Serializable' });
 }
 
+export async function deletePersistentPokerTable(tableId: string, userId: string): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const row = await lockTable(tx, tableId);
+    if (row.createdByUserId !== userId) throw new PokerError('Only the table host can delete it.');
+
+    const table = stateFromRow(row);
+    if (table.phase !== 'waiting' && table.phase !== 'showdown') {
+      throw new PokerError('Finish the current hand before deleting this table.');
+    }
+
+    // At a safe table boundary, return every remaining funded stack before
+    // deleting the live table. Bet/session history and the immutable credit
+    // ledger remain available for audit.
+    let remainingLiability = Math.max(0, row.liabilityDeducted - row.liabilityRefunded);
+    for (const seat of table.activeSeats()) {
+      const refund = Math.min(seat.stack, remainingLiability);
+      if (refund <= 0) continue;
+
+      const result = await CreditService.adjustInTransaction(tx, {
+        userId: seat.userId,
+        amount: refund,
+        type: 'WIN',
+        reason: 'poker table closure refund',
+        idempotencyKey: `poker:close-refund:${tableId}:${seat.userId}:${row.liabilityRefunded}`,
+      });
+      if (!result.duplicate) {
+        remainingLiability -= refund;
+        row.liabilityRefunded += refund;
+      }
+    }
+
+    await tx.pokerTable.delete({ where: { id: tableId } });
+  }, { isolationLevel: 'Serializable' });
+}
+
 export async function sendPersistentPokerChat(input: {
   tableId: string;
   userId: string;
@@ -485,6 +527,10 @@ export async function sendPersistentPokerChat(input: {
       where: { id: row.id },
       data: { chat: asJson(boundedChat) },
     });
-    return { tableState: table.snapshot(input.userId).tableState, chat: boundedChat };
+    return {
+      tableState: table.snapshot(input.userId).tableState,
+      chat: boundedChat,
+      isHost: row.createdByUserId === input.userId,
+    };
   }, { isolationLevel: 'Serializable' });
 }

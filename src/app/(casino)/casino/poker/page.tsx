@@ -11,6 +11,7 @@ interface TableInfo {
   name: string;
   occupiedSeats: number;
   maxSeats: number;
+  isHost: boolean;
 }
 
 export default function PokerLobbyPage() {
@@ -18,6 +19,7 @@ export default function PokerLobbyPage() {
   const { config: gameConfig, error: gameConfigError } = useGameConfig('poker');
   const [tables, setTables] = useState<TableInfo[]>([]);
   const [loading, setLoading] = useState(false);
+  const [deletingTableId, setDeletingTableId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [createName, setCreateName] = useState('');
   const [createBuyIn, setCreateBuyIn] = useState(500);
@@ -44,6 +46,27 @@ export default function PokerLobbyPage() {
     const id = setInterval(fetchTables, 5000);
     return () => clearInterval(id);
   }, [fetchTables]);
+
+  const handleDeleteTable = async (tableId: string) => {
+    if (!window.confirm('Delete this table and refund any remaining player stacks? This cannot be undone.')) return;
+    setDeletingTableId(tableId);
+    setError('');
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message ?? data.error ?? 'Could not delete the table.');
+        return;
+      }
+      await fetchTables();
+    } catch {
+      setError('Could not reach the server to delete the table.');
+    } finally {
+      setDeletingTableId(null);
+    }
+  };
 
   const handleCreate = async () => {
     setLoading(true);
@@ -120,13 +143,24 @@ export default function PokerLobbyPage() {
                     {t.occupiedSeats}/{t.maxSeats} seats
                   </p>
                 </div>
-                <button
-                  onClick={() => handleJoinPublic(t.id)}
-                  disabled={t.occupiedSeats >= t.maxSeats}
-                  className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold text-gold hover:bg-gold/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  {t.occupiedSeats >= t.maxSeats ? 'Full' : 'Join'}
-                </button>
+                <div className="flex gap-2">
+                  {t.isHost && (
+                    <button
+                      onClick={() => void handleDeleteTable(t.id)}
+                      disabled={deletingTableId === t.id}
+                      className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-40 transition-colors"
+                    >
+                      {deletingTableId === t.id ? 'Deleting…' : 'Delete'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleJoinPublic(t.id)}
+                    disabled={t.occupiedSeats >= t.maxSeats}
+                    className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold text-gold hover:bg-gold/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {t.occupiedSeats >= t.maxSeats ? 'Full' : 'Join'}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

@@ -143,7 +143,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const buyIn = parseInt(searchParams.get('buyIn') ?? '500', 10);
   const joinCode = searchParams.get('joinCode') ?? undefined;
 
-  const { status, tableState, chat, socketError, act, sendChat, nextHand, leave } = useTableSocket(tableId, {
+  const { status, tableState, chat, isHost, socketError, act, sendChat, nextHand, leave, deleteTable } = useTableSocket(tableId, {
     buyIn,
     joinCode,
   });
@@ -172,6 +172,11 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
 
   const handleLeave = async () => {
     if (await leave()) router.push('/casino/poker');
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this table and refund the remaining player stacks? This cannot be undone.')) return;
+    if (await deleteTable()) router.push('/casino/poker');
   };
 
   const handleChat = () => {
@@ -224,9 +229,17 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           >
             Chat
           </button>
+          {isHost && (
+            <button
+              onClick={handleDelete}
+              className="rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
+            >
+              Delete Table
+            </button>
+          )}
           <button
             onClick={handleLeave}
-            className="rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10"
+            className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white/70 hover:bg-white/10"
           >
             Leave
           </button>

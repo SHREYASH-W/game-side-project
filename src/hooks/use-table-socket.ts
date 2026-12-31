@@ -40,7 +40,7 @@ interface ChatMessage {
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-type Snapshot = { tableState: PokerTableState; chat: ChatMessage[] };
+type Snapshot = { tableState: PokerTableState; chat: ChatMessage[]; isHost: boolean };
 type PokerAction = 'fold' | 'check' | 'call' | 'bet' | 'raise';
 
 /**
@@ -55,6 +55,7 @@ export function useTableSocket(tableId: string, options: {
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
   const [tableState, setTableState] = useState<PokerTableState | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [isHost, setIsHost] = useState(false);
   const [socketError, setSocketError] = useState<string | null>(null);
   const stoppedRef = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -62,6 +63,7 @@ export function useTableSocket(tableId: string, options: {
   const applySnapshot = useCallback((snapshot: Snapshot) => {
     setTableState(snapshot.tableState);
     setChat(snapshot.chat ?? []);
+    setIsHost(snapshot.isHost ?? false);
   }, []);
 
   const connect = useCallback(async () => {
@@ -166,6 +168,22 @@ export function useTableSocket(tableId: string, options: {
     }
   }, [applySnapshot, tableId]);
 
+  const deleteTable = useCallback(async (): Promise<boolean> => {
+    try {
+      const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Could not delete poker table.');
+      stoppedRef.current = true;
+      if (pollTimer.current) clearTimeout(pollTimer.current);
+      return true;
+    } catch (error) {
+      setSocketError(error instanceof Error ? error.message : 'Could not delete poker table.');
+      return false;
+    }
+  }, [tableId]);
+
   const leave = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch(`/api/games/poker/tables/${encodeURIComponent(tableId)}/leave`, {
@@ -183,5 +201,5 @@ export function useTableSocket(tableId: string, options: {
     }
   }, [tableId]);
 
-  return { status, tableState, chat, socketError, act, sendChat, nextHand, leave };
+  return { status, tableState, chat, isHost, socketError, act, sendChat, nextHand, leave, deleteTable };
 }
