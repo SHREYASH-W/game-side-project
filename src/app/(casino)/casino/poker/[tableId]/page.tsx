@@ -1,139 +1,19 @@
 'use client';
 
-import { useState, use } from 'react';
+import { use, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
-import { useTableSocket, type PokerSeat } from '@/hooks/use-table-socket';
 
-// ---------------------------------------------------------------------------
-// Card rendering
-// ---------------------------------------------------------------------------
+import { useTableSocket, type PokerSeat } from '@/hooks/use-table-socket';
+import { Poker3D } from '@/components/games/cards/Poker3D';
 
 const SUIT_SYMBOL: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
-const RANK_DISPLAY: Record<number, string> = {
-  11: 'J', 12: 'Q', 13: 'K', 14: 'A',
-};
+const RANK_DISPLAY: Record<number, string> = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 1: 'A' };
 
 function rankStr(rank: number): string {
   return RANK_DISPLAY[rank] ?? String(rank);
 }
-
-function CardFace({ rank, suit, hidden = false, delay = 0 }: {
-  rank?: number; suit?: string; hidden?: boolean; delay?: number;
-}) {
-  const isRed = suit === 'H' || suit === 'D';
-  return (
-    <motion.div
-      initial={{ rotateY: 90, opacity: 0 }}
-      animate={{ rotateY: 0, opacity: 1 }}
-      transition={{ duration: 0.3, delay }}
-      className={clsx(
-        'flex h-16 w-11 flex-col items-center justify-center rounded-md border-2 font-bold text-xs shadow-md select-none',
-        hidden
-          ? 'border-blue-500/40 bg-blue-900/40 text-blue-300'
-          : isRed
-          ? 'border-red-500/40 bg-white/95 text-red-600'
-          : 'border-gray-500/40 bg-white/95 text-gray-900',
-      )}
-    >
-      {hidden ? (
-        <span className="text-lg">🂠</span>
-      ) : (
-        <>
-          <span className="text-sm leading-none">{rankStr(rank!)}</span>
-          <span className="text-sm leading-none">{SUIT_SYMBOL[suit!] ?? suit}</span>
-        </>
-      )}
-    </motion.div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Seat positions for 6-seat oval layout (percentage of container)
-// ---------------------------------------------------------------------------
-
-const SEAT_POSITIONS: { top: string; left: string }[] = [
-  { top: '78%', left: '36%' },  // seat 0 — bottom left
-  { top: '78%', left: '56%' },  // seat 1 — bottom right
-  { top: '50%', left: '5%' },   // seat 2 — left
-  { top: '15%', left: '20%' },  // seat 3 — top left
-  { top: '15%', left: '65%' },  // seat 4 — top right
-  { top: '50%', left: '85%' },  // seat 5 — right
-];
-
-function SeatDisplay({
-  seat,
-  position,
-  isCurrentPlayer,
-  isViewer,
-  potContrib,
-}: {
-  seat: PokerSeat | null;
-  position: { top: string; left: string };
-  isCurrentPlayer: boolean;
-  isViewer: boolean;
-  potContrib: number;
-}) {
-  return (
-    <div
-      className="absolute -translate-x-1/2 -translate-y-1/2"
-      style={{ top: position.top, left: position.left }}
-    >
-      {seat ? (
-        <motion.div
-          className={clsx(
-            'flex flex-col items-center gap-1 rounded-xl border p-2 backdrop-blur-sm',
-            isViewer ? 'border-gold/60 bg-gold/10' : 'border-white/20 bg-white/5',
-            isCurrentPlayer && !seat.folded && 'ring-2 ring-gold animate-pulse',
-            seat.folded && 'opacity-40',
-          )}
-          animate={{ scale: isCurrentPlayer && !seat.folded ? 1.05 : 1 }}
-        >
-          <span className="text-xs font-semibold text-white/80 max-w-[80px] truncate">
-            {seat.username}{seat.allIn ? ' 🔥' : ''}
-          </span>
-          <span className="text-sm font-bold text-gold">{seat.stack.toLocaleString('en-US')}</span>
-
-          {/* Hole cards */}
-          <div className="flex gap-1">
-            {seat.holeCards ? (
-              seat.holeCards.map((c, i) => (
-                <CardFace key={i} rank={c.rank} suit={c.suit} delay={i * 0.1} />
-              ))
-            ) : (
-              <>
-                <CardFace hidden />
-                <CardFace hidden />
-              </>
-            )}
-          </div>
-
-          {potContrib > 0 && (
-            <span className="text-xs text-white/50">bet: {potContrib}</span>
-          )}
-        </motion.div>
-      ) : (
-        <div className="flex h-16 w-20 items-center justify-center rounded-xl border border-white/10 bg-white/5">
-          <span className="text-xs text-white/30">Empty</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Rake transparency helpers
-// ---------------------------------------------------------------------------
-
-function phaseRakeLabel(tableState: { phase?: string; handRake?: number }): string {
-  if (tableState.phase !== 'showdown' || !tableState.handRake) return '';
-  return ` · last hand rake: ${tableState.handRake} cr`;
-}
-
-// ---------------------------------------------------------------------------
-// Main page
-// ---------------------------------------------------------------------------
 
 export default function PokerTablePage({ params }: { params: Promise<{ tableId: string }> }) {
   const { tableId } = use(params);
@@ -143,39 +23,59 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const buyIn = parseInt(searchParams.get('buyIn') ?? '500', 10);
   const joinCode = searchParams.get('joinCode') ?? undefined;
 
-  const { status, tableState, chat, canDelete, socketError, act, sendChat, nextHand, leave, deleteTable } = useTableSocket(tableId, {
+  const {
+    status,
+    tableState,
+    chat,
+    canDelete,
+    socketError,
+    act,
+    sendChat,
+    nextHand,
+    leave,
+    deleteTable,
+  } = useTableSocket(tableId, {
     buyIn,
     joinCode,
   });
 
-  const [betAmount, setBetAmount] = useState(0);
   const [chatInput, setChatInput] = useState('');
   const [showChat, setShowChat] = useState(false);
 
-  // Find viewer's userId from JWT — we can't access it client-side easily,
-  // so we identify by which seat has visible hole cards
+  // Identify the viewer's seat by visible hole cards
   const viewerSeat = tableState?.seats.find(
     (s) => s !== null && s.holeCards !== null && s.holeCards.length > 0 && tableState.phase !== 'showdown',
-  );
+  ) as PokerSeat | undefined;
 
   const pot = tableState
     ? Object.values(tableState.potContributions).reduce((a, b) => a + b, 0)
     : 0;
 
   const activeSeat = tableState?.seats[tableState.currentPlayerIndex];
-  const isMyTurn = activeSeat?.userId === viewerSeat?.userId && tableState?.phase !== 'waiting' && tableState?.phase !== 'showdown';
+  const isMyTurn =
+    activeSeat?.userId === viewerSeat?.userId &&
+    tableState?.phase !== 'waiting' &&
+    tableState?.phase !== 'showdown';
 
-  const canCheck = isMyTurn && (tableState?.currentBet ?? 0) <= (tableState?.potContributions[viewerSeat?.userId ?? ''] ?? 0);
+  const canCheck =
+    isMyTurn &&
+    (tableState?.currentBet ?? 0) <=
+      (tableState?.potContributions[viewerSeat?.userId ?? ''] ?? 0);
   const callAmount = isMyTurn
     ? Math.max(0, (tableState?.currentBet ?? 0) - (tableState?.potContributions[viewerSeat?.userId ?? ''] ?? 0))
     : 0;
+
+  const [betAmount, setBetAmount] = useState(0);
 
   const handleLeave = async () => {
     if (await leave()) router.push('/casino/poker');
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('Delete this table and refund the remaining player stacks? This cannot be undone.')) return;
+    if (
+      !window.confirm('Delete this table and refund the remaining player stacks? This cannot be undone.')
+    )
+      return;
     if (await deleteTable()) router.push('/casino/poker');
   };
 
@@ -218,7 +118,6 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
             <p className="text-xs text-white/40">
               Table rake: {(tableState.rakePercent * 100).toFixed(1)}% of pot · max{' '}
               {tableState.rakeCap ?? 0} cr
-              {phaseRakeLabel(tableState)}
             </p>
           )}
         </div>
@@ -252,36 +151,21 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
         </div>
       )}
 
-      {/* Table */}
-      <div className="relative mx-auto w-full max-w-3xl" style={{ paddingBottom: '65%' }}>
-        {/* Felt */}
-        <div className="absolute inset-0 rounded-[50%] border-4 border-green-800 bg-gradient-to-br from-green-900 to-green-800 shadow-2xl" />
-
-        {/* Community cards */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
-          <div className="flex gap-2">
-            {tableState?.community.map((c, i) => (
-              <CardFace key={i} rank={c.rank} suit={c.suit} delay={i * 0.15} />
-            )) ?? <div className="h-16 w-20 rounded-md border border-white/10" />}
-          </div>
-          {pot > 0 && (
-            <div className="rounded-full bg-black/40 px-4 py-1 text-sm font-bold text-gold">
-              Pot: {pot.toLocaleString('en-US')}
-            </div>
-          )}
-        </div>
-
-        {/* Seats */}
-        {(tableState?.seats ?? new Array(6).fill(null)).slice(0, 6).map((seat, i) => (
-          <SeatDisplay
-            key={i}
-            seat={seat}
-            position={SEAT_POSITIONS[i]}
-            isCurrentPlayer={tableState?.currentPlayerIndex === i && tableState?.phase !== 'waiting'}
-            isViewer={seat?.userId === viewerSeat?.userId}
-            potContrib={tableState?.potContributions[seat?.userId ?? ''] ?? 0}
-          />
-        ))}
+      {/* 3D Table */}
+      <div className="relative h-[560px] w-full rounded-2xl border border-gold/25 bg-[#0a070b] overflow-hidden shadow-2xl">
+        <Poker3D
+          tableState={tableState ?? null}
+          viewerSeat={viewerSeat ?? null}
+          isMyTurn={isMyTurn}
+          canCheck={canCheck}
+          callAmount={callAmount}
+          onFold={() => act('fold')}
+          onCheck={() => act('check')}
+          onCall={() => act('call')}
+          onBetRaise={(amount) => act(tableState?.currentBet ? 'raise' : 'bet', amount)}
+          betAmount={betAmount}
+          setBetAmount={setBetAmount}
+        />
       </div>
 
       {/* Winner banner */}
