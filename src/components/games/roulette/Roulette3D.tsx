@@ -8,21 +8,15 @@ import * as THREE from 'three';
 import { RouletteWheel3D, type SpinRequest } from './RouletteWheel3D';
 import { RouletteBettingLayout, RouletteTableModel } from './RouletteBettingTable3D';
 import { type BetSelection, type BetType } from './roulette-constants';
+import { detectLowQuality } from '@/components/games/three-utils';
 
 export type { SpinRequest };
 
 // ---------------------------------------------------------------------------
-// Quality detection (spec: lower-quality rendering for weaker devices)
+// Quality detection (shared helper, re-exported for existing callers)
 // ---------------------------------------------------------------------------
 
-export function detectLowQuality(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const cores = nav.hardwareConcurrency ?? 8;
-  const memory = nav.deviceMemory ?? 8;
-  const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-  return cores <= 4 || memory <= 2 || Boolean(coarse && cores <= 6);
-}
+export { detectLowQuality };
 
 // ---------------------------------------------------------------------------
 // Camera framing — keeps the whole table in view on every aspect ratio

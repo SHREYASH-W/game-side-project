@@ -38,7 +38,11 @@ export interface PokerTableState {
   seats: (Seat | null)[];
   deck: PokerCard[];
   community: PokerCard[];
+  /** Cumulative chips each player has put into the pot during this hand. */
   potContributions: Record<string, number>;
+  /** Chips each player has put in during the current betting street. Optional
+   *  for backwards compatibility with persisted states created before it existed. */
+  streetContributions?: Record<string, number>;
   /** seatIndex of the current player to act */
   currentPlayerIndex: number;
   phase: Phase;
@@ -53,15 +57,42 @@ export interface PokerTableState {
   rakePercent: number;
   rakeCap: number;
   handRake: number;
+  /** Result of the most recently completed hand, persisted so the client can
+   *  still show winners after a reload. */
+  lastShowdownResult?: ShowdownResult;
+}
+
+export interface PlayerTableState
+  extends Omit<
+    PokerTableState,
+    'deck' | 'seats' | 'streetContributions' | 'lastShowdownResult'
+  > {
+  seats: ((Omit<Seat, 'holeCards'> & { holeCards: PokerCard[] | null }) | null)[];
+  streetContributions: Record<string, number>;
+  lastShowdownResult: ShowdownResult | null;
+  viewerUserId: string;
+  viewerSeatIndex: number | null;
+  smallBlind: number;
+  bigBlind: number;
+  /** Chips the viewer still owes on the current street (0 when not acting). */
+  toCall: number;
+  /** Total chips in the pot, including a just-completed hand at showdown. */
+  potTotal: number;
 }
 
 export interface PlayerSnapshot {
-  tableState: Omit<PokerTableState, 'deck' | 'seats'> & {
-    seats: ((Omit<Seat, 'holeCards'> & { holeCards: PokerCard[] | null }) | null)[];
-  };
+  tableState: PlayerTableState;
 }
 
 export type ShuffleFn = <T>(arr: T[]) => T[];
+
+export interface BlindPost {
+  userId: string;
+  seatIndex: number;
+  amount: number;
+  stack: number;
+  kind: 'small' | 'big';
+}
 
 // ---------------------------------------------------------------------------
 // Deck building
@@ -80,6 +111,17 @@ function buildDeck(): PokerCard[] {
   return deck;
 }
 
+/** Recover per-street contributions for legacy persisted hands. */
+function deriveStreetContributions(state: PokerTableState): Record<string, number> {
+  if (state.phase === 'waiting' || state.phase === 'showdown') return {};
+  if (state.phase === 'preflop') return { ...state.potContributions };
+  const result: Record<string, number> = {};
+  for (const [userId, amount] of Object.entries(state.potContributions)) {
+    if (amount > 0) result[userId] = Math.min(amount, state.currentBet);
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // PokerTable
 // ---------------------------------------------------------------------------
@@ -95,6 +137,7 @@ export class PokerTable {
   deck: PokerCard[];
   community: PokerCard[];
   potContributions: Record<string, number>;
+  streetContributions: Record<string, number>;
   /** seatIndex of the player whose turn it is */
   currentPlayerIndex: number;
   phase: Phase;
@@ -150,6 +193,7 @@ export class PokerTable {
     this.deck = [];
     this.community = [];
     this.potContributions = {};
+    this.streetContributions = {};
     this.currentPlayerIndex = 0;
     this.phase = 'waiting';
     this.currentBet = 0;
@@ -181,6 +225,9 @@ export class PokerTable {
     table.deck = state.deck;
     table.community = state.community;
     table.potContributions = state.potContributions;
+    table.streetContributions = state.streetContributions
+      ? { ...state.streetContributions }
+      : deriveStreetContributions(state);
     table.currentPlayerIndex = state.currentPlayerIndex;
     table.phase = state.phase;
     table.currentBet = state.currentBet;
@@ -190,6 +237,7 @@ export class PokerTable {
     table.handNo = state.handNo;
     table.sessionId = state.sessionId;
     table.handRake = state.handRake;
+    table.lastShowdownResult = state.lastShowdownResult;
     return table;
   }
 
@@ -232,30 +280,32 @@ export class PokerTable {
   // -------------------------------------------------------------------------
 
   startHand(): void {
-    const activePlayers = this.activeSeats();
-    if (activePlayers.length < 2) {
-      throw new PokerError('Need at least 2 players to start');
+    const funded = this.fundedSeats();
+    if (funded.length < 2) {
+      throw new PokerError('Need at least 2 players with chips to start');
     }
 
     this.handNo++;
     this.phase = 'preflop';
     this.community = [];
     this.potContributions = {};
+    this.streetContributions = {};
     this.handRake = 0;
     this.lastShowdownResult = undefined;
     this.actedSet = [];
     this.currentBet = 0;
     this.minRaise = this.bigBlind;
 
-    // Reset per-player state
-    for (const seat of activePlayers) {
+    const fundedIds = new Set(funded.map((seat) => seat.userId));
+    // Reset per-player state. Seated players with no chips sit out the hand.
+    for (const seat of this.activeSeats()) {
       seat.holeCards = [];
-      seat.folded = false;
       seat.allIn = false;
+      seat.folded = !fundedIds.has(seat.userId);
     }
 
-    // Move dealer button to next active seat
-    this.dealerButton = this.nextActiveSeatIndexAfter(this.dealerButton);
+    // Move dealer button to the next funded seat.
+    this.dealerButton = this.nextFundedSeatIndexAfter(this.dealerButton);
 
     // Build and shuffle deck
     this.deck = this.shuffleFn(buildDeck()) as PokerCard[];
@@ -268,20 +318,42 @@ export class PokerTable {
       }
     }
 
-    // Post blinds
-    // In 2-player (HU): dealer = SB, other = BB
-    // In 3+ players: seat after dealer = SB, next = BB
-    const sbSeat = this.getSeatAtIndex(this.nextActiveSeatIndexAfter(this.dealerButton));
-    const bbSeat = this.getSeatAtIndex(this.nextActiveSeatIndexAfter(sbSeat?.seatIndex ?? this.dealerButton));
-
-    if (sbSeat) this.postBlind(sbSeat, this.smallBlind);
-    if (bbSeat) this.postBlind(bbSeat, this.bigBlind);
+    // Post blinds. Heads-up: dealer = small blind, other player = big blind.
+    // 3+ players: seat after dealer = small blind, next = big blind.
+    const blinds = this.blindPostsForDealer(this.dealerButton);
+    for (const blind of blinds) {
+      const seat = this.getSeatAtIndex(blind.seatIndex);
+      if (!seat) continue;
+      this.postBlind(seat, blind.kind === 'small' ? this.smallBlind : this.bigBlind);
+    }
     this.currentBet = this.bigBlind;
     this.minRaise = this.bigBlind;
 
-    // UTG (preflop first to act) is after BB
-    const utgSeatIndex = this.nextActiveSeatIndexAfter(bbSeat?.seatIndex ?? (sbSeat?.seatIndex ?? this.dealerButton));
-    this.currentPlayerIndex = utgSeatIndex;
+    const canAct = funded.filter((seat) => !seat.allIn);
+    if (canAct.length === 0) {
+      // Everyone is all-in from the blinds — run the board out immediately.
+      this.advancePhase();
+      return;
+    }
+
+    if (canAct.length === 1) {
+      const lone = canAct[0];
+      const owed = this.currentBet - (this.streetContributions[lone.userId] ?? 0);
+      if (owed <= 0) {
+        // Nobody can respond to this player and there is nothing to call.
+        this.advancePhase();
+        return;
+      }
+      // The lone player still has to call or fold against the all-in blinds.
+      this.currentPlayerIndex = lone.seatIndex;
+      return;
+    }
+
+    // UTG (preflop first to act) is first funded player after BB who can act.
+    // Heads-up that wraps around to the dealer/small blind.
+    const bbSeat = blinds.find((blind) => blind.kind === 'big');
+    const firstToAct = this.nextCanActSeatIndexAfter(bbSeat?.seatIndex ?? this.dealerButton);
+    this.currentPlayerIndex = firstToAct ?? canAct[0].seatIndex;
   }
 
   private postBlind(seat: Seat, amount: number): void {
@@ -289,6 +361,8 @@ export class PokerTable {
     seat.stack -= actual;
     if (seat.stack === 0) seat.allIn = true;
     this.potContributions[seat.userId] = (this.potContributions[seat.userId] ?? 0) + actual;
+    this.streetContributions[seat.userId] =
+      (this.streetContributions[seat.userId] ?? 0) + actual;
   }
 
   // -------------------------------------------------------------------------
@@ -310,7 +384,8 @@ export class PokerTable {
     }
 
     const contributed = this.potContributions[userId] ?? 0;
-    const callAmount = this.currentBet - contributed;
+    const street = this.streetContributions[userId] ?? 0;
+    const callAmount = Math.max(0, this.currentBet - street);
 
     switch (action) {
       case 'fold':
@@ -326,33 +401,64 @@ export class PokerTable {
         seat.stack -= toCall;
         if (seat.stack === 0) seat.allIn = true;
         this.potContributions[userId] = contributed + toCall;
+        this.streetContributions[userId] = street + toCall;
         break;
       }
 
       case 'bet': {
         if (this.currentBet > 0) throw new PokerError('Cannot bet — use raise');
-        if (amount < this.bigBlind) throw new PokerError(`Bet must be at least ${this.bigBlind}`);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new PokerError('Bet amount must be positive');
+        }
+        if (amount < this.bigBlind && amount < seat.stack) {
+          throw new PokerError(`Bet must be at least ${this.bigBlind}`);
+        }
+        if (!this.hasRespondingOpponent(userId)) {
+          throw new PokerError('No opponent can respond to a bet');
+        }
         const toAdd = Math.min(amount, seat.stack);
         seat.stack -= toAdd;
         if (seat.stack === 0) seat.allIn = true;
         this.potContributions[userId] = contributed + toAdd;
-        this.minRaise = toAdd;
-        this.currentBet = this.potContributions[userId];
+        this.streetContributions[userId] = street + toAdd;
+        this.currentBet = this.streetContributions[userId];
+        this.minRaise = Math.max(this.bigBlind, toAdd);
         this.actedSet = [];
         break;
       }
 
       case 'raise': {
-        const totalRaise = amount;
-        if (totalRaise - this.currentBet < this.minRaise) {
+        if (this.currentBet <= 0) {
+          throw new PokerError('Cannot raise — there is no bet to raise; use bet');
+        }
+        if (!this.hasRespondingOpponent(userId)) {
+          throw new PokerError('No opponent can respond to a raise');
+        }
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new PokerError('Raise amount must be positive');
+        }
+        // `amount` is the total raise-to amount for this street.
+        const requestedRaiseTo = Math.floor(amount);
+        if (requestedRaiseTo <= this.currentBet) {
+          throw new PokerError(`Raise must be greater than the current bet of ${this.currentBet}`);
+        }
+        const maxRaiseTo = street + seat.stack;
+        if (maxRaiseTo <= this.currentBet) {
+          throw new PokerError('Not enough chips to raise — call or fold instead');
+        }
+        const raiseTo = Math.min(requestedRaiseTo, maxRaiseTo);
+        const increment = raiseTo - this.currentBet;
+        const isAllIn = raiseTo === maxRaiseTo;
+        if (increment < this.minRaise && !isAllIn) {
           throw new PokerError(`Raise must be at least ${this.minRaise} more than current bet`);
         }
-        const toPut = Math.min(totalRaise - contributed, seat.stack);
+        const toPut = raiseTo - street;
         seat.stack -= toPut;
         if (seat.stack === 0) seat.allIn = true;
         this.potContributions[userId] = contributed + toPut;
-        this.minRaise = Math.max(this.minRaise, this.potContributions[userId] - this.currentBet);
-        this.currentBet = Math.max(this.currentBet, this.potContributions[userId]);
+        this.streetContributions[userId] = street + toPut;
+        if (increment >= this.minRaise) this.minRaise = increment;
+        this.currentBet = raiseTo;
         this.actedSet = [];
         break;
       }
@@ -361,7 +467,7 @@ export class PokerTable {
     this.actedSet.push(userId);
 
     // Check if only one player remains (everyone else folded)
-    const remaining = this.activeSeats().filter((s) => !s.folded);
+    const remaining = this.handSeats().filter((s) => !s.folded);
     if (remaining.length === 1) {
       this.awardUncontested(remaining[0]);
       return;
@@ -385,7 +491,7 @@ export class PokerTable {
     seat.folded = true;
     if (!this.actedSet.includes(userId)) this.actedSet.push(userId);
 
-    const remaining = this.activeSeats().filter((activeSeat) => !activeSeat.folded);
+    const remaining = this.handSeats().filter((activeSeat) => !activeSeat.folded);
     if (remaining.length === 1) {
       this.awardUncontested(remaining[0]);
     } else if (wasCurrentPlayer) {
@@ -394,28 +500,60 @@ export class PokerTable {
     }
   }
 
-  private awardUncontested(winner: Seat): void {
+  private hasRespondingOpponent(userId: string): boolean {
+    return this.handSeats().some(
+      (seat) => seat.userId !== userId && !seat.folded && !seat.allIn,
+    );
+  }
+
+  private returnUncalledContribution(): number {
+    const contributors = Object.entries(this.potContributions).filter(([, amount]) => amount > 0);
+    if (contributors.length === 0) return 0;
+
+    contributors.sort((a, b) => b[1] - a[1]);
+    const [topId, topAmount] = contributors[0];
+    const secondAmount = contributors.length > 1 ? contributors[1][1] : 0;
+    const excess = topAmount - secondAmount;
+    if (excess <= 0) return 0;
+
+    const topSeat = this.seatFor(topId);
+    // A folded player's overbet is forfeited to the pot rather than returned.
+    if (!topSeat || topSeat.folded) return 0;
+
+    topSeat.stack += excess;
+    const remaining = topAmount - excess;
+    if (remaining > 0) this.potContributions[topId] = remaining;
+    else delete this.potContributions[topId];
+    return excess;
+  }
+
+  private awardUncontested(winner: Seat): ShowdownResult {
+    this.returnUncalledContribution();
     const pot = Object.values(this.potContributions).reduce((sum, amount) => sum + amount, 0);
     const rake = this.takeRake(pot);
     winner.stack += pot - rake;
-    this.lastShowdownResult = {
+    const result: ShowdownResult = {
       pots: [{ amount: pot, rake, winnerIds: [winner.userId], contribution: pot }],
       handRanks: {},
     };
+    this.lastShowdownResult = result;
     this.potContributions = {};
+    this.streetContributions = {};
+    this.actedSet = [];
     this.phase = 'showdown';
+    return result;
   }
 
   private isBettingRoundOver(): boolean {
-    const canAct = this.activeSeats().filter((s) => !s.folded && !s.allIn);
+    const canAct = this.handSeats().filter((s) => !s.folded && !s.allIn);
     // If nobody can act, round is over
     if (canAct.length === 0) return true;
 
     // Every active (non-folded, non-allIn) player must have:
     //  1. acted at least once this street
-    //  2. contributed the current bet
+    //  2. contributed the current street's bet
     for (const seat of canAct) {
-      const contributed = this.potContributions[seat.userId] ?? 0;
+      const contributed = this.streetContributions[seat.userId] ?? 0;
       if (contributed < this.currentBet) return false;
       if (!this.actedSet.includes(seat.userId)) return false;
     }
@@ -423,7 +561,7 @@ export class PokerTable {
   }
 
   private moveToNextPlayer(): void {
-    const canAct = this.activeSeats()
+    const canAct = this.handSeats()
       .filter((s) => !s.folded && !s.allIn)
       .map((s) => s.seatIndex);
 
@@ -454,7 +592,6 @@ export class PokerTable {
         this.phase = 'river';
         break;
       case 'river':
-        this.phase = 'showdown';
         this.showdown();
         return;
       default:
@@ -465,17 +602,29 @@ export class PokerTable {
     this.currentBet = 0;
     this.minRaise = this.bigBlind;
     this.actedSet = [];
+    this.streetContributions = {};
 
-    // If everyone remaining is all-in, skip to next phase immediately
-    const canAct = this.activeSeats().filter((s) => !s.folded && !s.allIn);
-    if (canAct.length === 0) {
+    const remaining = this.handSeats().filter((s) => !s.folded);
+    if (remaining.length === 0) {
+      this.showdown();
+      return;
+    }
+    if (remaining.length === 1) {
+      this.awardUncontested(remaining[0]);
+      return;
+    }
+
+    // If at most one player can still put chips in, nobody can respond to a
+    // bet — run the remaining board out with no further betting.
+    const canAct = remaining.filter((s) => !s.allIn);
+    if (canAct.length <= 1) {
       this.advancePhase();
       return;
     }
 
     // First to act post-flop: first active non-folded seat after dealer
-    const firstToAct = this.nextActiveSeatIndexAfter(this.dealerButton, { skipFolded: true });
-    this.currentPlayerIndex = firstToAct;
+    const firstToAct = this.nextCanActSeatIndexAfter(this.dealerButton);
+    if (firstToAct !== null) this.currentPlayerIndex = firstToAct;
   }
 
   // -------------------------------------------------------------------------
@@ -485,20 +634,24 @@ export class PokerTable {
   showdown(): ShowdownResult {
     this.phase = 'showdown';
 
-    const stillIn = this.activeSeats().filter((s) => !s.folded);
+    const stillIn = this.handSeats().filter((s) => !s.folded);
 
-    if (stillIn.length === 1) {
-      const pot = Object.values(this.potContributions).reduce((a, b) => a + b, 0);
-      const rake = this.takeRake(pot);
-      stillIn[0].stack += pot - rake;
-      const result: ShowdownResult = {
-        pots: [{ amount: pot, rake, winnerIds: [stillIn[0].userId], contribution: pot }],
-        handRanks: {},
-      };
-      this.potContributions = {};
+    if (stillIn.length === 0) {
+      const result: ShowdownResult = { pots: [], handRanks: {} };
       this.lastShowdownResult = result;
+      this.potContributions = {};
+      this.streetContributions = {};
+      this.actedSet = [];
       return result;
     }
+
+    if (stillIn.length === 1) {
+      return this.awardUncontested(stillIn[0]);
+    }
+
+    // Return any uncalled portion of the largest bet before building side pots
+    // so it is neither raked nor treated as a pot only its owner can win.
+    this.returnUncalledContribution();
 
     // Compute side pots
     const pots = computeSidePots(this.potContributions, stillIn.map((s) => s.userId));
@@ -514,6 +667,7 @@ export class PokerTable {
 
     for (const pot of pots) {
       const eligible = pot.eligiblePlayers;
+      if (eligible.length === 0) continue;
       const potWinners: string[] = [];
       let best = handRanks[eligible[0]];
 
@@ -526,6 +680,7 @@ export class PokerTable {
         const r = handRanks[pid];
         if (r && compareHands(r, best) === 0) potWinners.push(pid);
       }
+      if (potWinners.length === 0) continue;
 
       const rake = this.takeRake(pot.amount);
       const net = pot.amount - rake;
@@ -541,6 +696,8 @@ export class PokerTable {
     }
 
     this.potContributions = {};
+    this.streetContributions = {};
+    this.actedSet = [];
 
     const result = { pots: awardedPots, handRanks };
     this.lastShowdownResult = result;
@@ -568,9 +725,9 @@ export class PokerTable {
   // -------------------------------------------------------------------------
 
   snapshot(viewerUserId: string): PlayerSnapshot {
+    const isShowdown = this.phase === 'showdown';
     const seats = this.seats.map((seat) => {
       if (!seat) return null;
-      const isShowdown = this.phase === 'showdown';
       const isViewer = seat.userId === viewerUserId;
       return {
         userId: seat.userId,
@@ -583,6 +740,19 @@ export class PokerTable {
       };
     });
 
+    const viewer = this.seatFor(viewerUserId);
+    const streetContributions = { ...this.streetContributions };
+    const activePhase =
+      this.phase !== 'waiting' && this.phase !== 'showdown';
+    const toCall = activePhase && viewer
+      ? Math.max(0, this.currentBet - (streetContributions[viewerUserId] ?? 0))
+      : 0;
+    const currentPot = Object.values(this.potContributions).reduce((sum, amount) => sum + amount, 0);
+    const showdownPot = this.lastShowdownResult
+      ? this.lastShowdownResult.pots.reduce((sum, pot) => sum + pot.amount, 0)
+      : 0;
+    const potTotal = isShowdown && currentPot === 0 && showdownPot > 0 ? showdownPot : currentPot;
+
     return {
       tableState: {
         id: this.id,
@@ -592,18 +762,26 @@ export class PokerTable {
         maxSeats: this.maxSeats,
         seats,
         community: this.community,
-        potContributions: this.potContributions,
+        potContributions: { ...this.potContributions },
+        streetContributions,
         currentPlayerIndex: this.currentPlayerIndex,
         phase: this.phase,
         currentBet: this.currentBet,
         minRaise: this.minRaise,
         dealerButton: this.dealerButton,
-        actedSet: this.actedSet,
+        actedSet: [...this.actedSet],
         handNo: this.handNo,
         sessionId: this.sessionId,
         rakePercent: this.rakePercent,
         rakeCap: this.rakeCap,
         handRake: this.handRake,
+        lastShowdownResult: this.lastShowdownResult ?? null,
+        viewerUserId,
+        viewerSeatIndex: viewer?.seatIndex ?? null,
+        smallBlind: this.smallBlind,
+        bigBlind: this.bigBlind,
+        toCall,
+        potTotal,
       },
     };
   }
@@ -612,8 +790,14 @@ export class PokerTable {
   // Helpers
   // -------------------------------------------------------------------------
 
+  /** All seated players, including broke players sitting out. */
   activeSeats(): Seat[] {
     return this.seats.filter((s): s is Seat => s !== null);
+  }
+
+  /** Seated players with chips available to be dealt into the next hand. */
+  fundedSeats(): Seat[] {
+    return this.seats.filter((s): s is Seat => s !== null && s.stack > 0);
   }
 
   seatFor(userId: string): Seat | null {
@@ -624,29 +808,91 @@ export class PokerTable {
     return this.seats[seatIndex] ?? null;
   }
 
-  /**
-   * Returns the seatIndex of the next active (non-null, optionally non-folded)
-   * seat after `fromSeatIndex`, wrapping around.
-   */
-  private nextActiveSeatIndexAfter(fromSeatIndex: number, opts?: { skipFolded?: boolean }): number {
-    const players = this.activeSeats().filter((s) => opts?.skipFolded ? !s.folded : true);
-    if (players.length === 0) return 0;
+  /** Players who were actually dealt cards in the current hand. */
+  private handSeats(): Seat[] {
+    return this.activeSeats().filter((seat) => seat.holeCards.length > 0);
+  }
 
-    const indices = players.map((s) => s.seatIndex).sort((a, b) => a - b);
+  private nextFundedSeatIndexAfter(fromSeatIndex: number): number {
+    const players = this.fundedSeats().sort((a, b) => a.seatIndex - b.seatIndex);
+    if (players.length === 0) return 0;
+    const indices = players.map((s) => s.seatIndex);
     const next = indices.find((idx) => idx > fromSeatIndex);
     return next !== undefined ? next : indices[0];
   }
 
+  private nextCanActSeatIndexAfter(fromSeatIndex: number): number | null {
+    const players = this.handSeats()
+      .filter((s) => !s.folded && !s.allIn)
+      .sort((a, b) => a.seatIndex - b.seatIndex);
+    if (players.length === 0) return null;
+    const indices = players.map((s) => s.seatIndex);
+    const next = indices.find((idx) => idx > fromSeatIndex);
+    return next !== undefined ? next : indices[0];
+  }
+
+  /**
+   * Blinds that will be posted when the next hand starts. Used by callers to
+   * run risk gates before `startHand()` mutates any stacks.
+   */
+  previewNextBlinds(): BlindPost[] {
+    const funded = this.fundedSeats();
+    if (funded.length < 2) return [];
+    const nextDealer = this.nextFundedSeatIndexAfter(this.dealerButton);
+    return this.blindPostsForDealer(nextDealer);
+  }
+
+  private blindPostsForDealer(dealerIndex: number): BlindPost[] {
+    const funded = this.fundedSeats().sort((a, b) => a.seatIndex - b.seatIndex);
+    if (funded.length < 2) return [];
+    const indices = funded.map((seat) => seat.seatIndex);
+    const nextAfter = (from: number) => indices.find((index) => index > from) ?? indices[0];
+
+    let smallIndex: number;
+    let bigIndex: number;
+    if (funded.length === 2) {
+      // Heads-up: the dealer posts the small blind, the other player the big blind.
+      smallIndex = dealerIndex;
+      bigIndex = nextAfter(dealerIndex);
+    } else {
+      smallIndex = nextAfter(dealerIndex);
+      bigIndex = nextAfter(smallIndex);
+    }
+
+    const smallSeat = funded.find((seat) => seat.seatIndex === smallIndex);
+    const bigSeat = funded.find((seat) => seat.seatIndex === bigIndex);
+    const posts: BlindPost[] = [];
+    if (smallSeat) {
+      posts.push({
+        userId: smallSeat.userId,
+        seatIndex: smallSeat.seatIndex,
+        amount: Math.min(this.smallBlind, smallSeat.stack),
+        stack: smallSeat.stack,
+        kind: 'small',
+      });
+    }
+    if (bigSeat) {
+      posts.push({
+        userId: bigSeat.userId,
+        seatIndex: bigSeat.seatIndex,
+        amount: Math.min(this.bigBlind, bigSeat.stack),
+        stack: bigSeat.stack,
+        kind: 'big',
+      });
+    }
+    return posts;
+  }
+
   private getDealOrder(): Seat[] {
     // Start dealing from seat after dealer button, in seatIndex order
-    const players = this.activeSeats().sort((a, b) => a.seatIndex - b.seatIndex);
+    const players = this.fundedSeats().sort((a, b) => a.seatIndex - b.seatIndex);
     const dbIdx = players.findIndex((s) => s.seatIndex === this.dealerButton);
     if (dbIdx === -1) return players;
     return [...players.slice(dbIdx + 1), ...players.slice(0, dbIdx + 1)];
   }
 
   toState(): PokerTableState {
-    return {
+    const state: PokerTableState = {
       id: this.id,
       name: this.name,
       isPrivate: this.isPrivate,
@@ -656,6 +902,7 @@ export class PokerTable {
       deck: this.deck,
       community: this.community,
       potContributions: this.potContributions,
+      streetContributions: this.streetContributions,
       currentPlayerIndex: this.currentPlayerIndex,
       phase: this.phase,
       currentBet: this.currentBet,
@@ -668,6 +915,8 @@ export class PokerTable {
       rakeCap: this.rakeCap,
       handRake: this.handRake,
     };
+    if (this.lastShowdownResult) state.lastShowdownResult = this.lastShowdownResult;
+    return state;
   }
 }
 
@@ -685,7 +934,9 @@ function computeSidePots(
   contributions: Record<string, number>,
   activePlayers: string[],
 ): SidePot[] {
-  const uniqueCaps = Array.from(new Set(Object.values(contributions))).sort((a, b) => a - b);
+  const positive = Object.values(contributions).filter((amount) => amount > 0);
+  if (positive.length === 0) return [];
+  const uniqueCaps = Array.from(new Set(positive)).sort((a, b) => a - b);
   const pots: SidePot[] = [];
   let prev = 0;
 
@@ -698,7 +949,11 @@ function computeSidePots(
       amount += Math.min(Math.max(contrib - prev, 0), level);
     }
 
-    const eligible = activePlayers.filter((pid) => (contributions[pid] ?? 0) >= cap);
+    let eligible = activePlayers.filter((pid) => (contributions[pid] ?? 0) >= cap);
+    // Dead money above every remaining player's contribution (e.g. a
+    // disconnected player's forfeited overbet) is contested by all remaining
+    // players rather than vanishing.
+    if (eligible.length === 0 && activePlayers.length > 0) eligible = activePlayers;
 
     if (amount > 0) pots.push({ amount, cap, eligiblePlayers: eligible });
     prev = cap;

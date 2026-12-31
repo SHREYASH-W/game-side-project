@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { CreditService } from '@/lib/credits';
 import { getGameConfig, blackjackConfigSchema } from '@/lib/games/config';
 import { mapGameError, BetTooSmallError, BetTooLargeError, betGateError } from '@/lib/games/response';
-import { canSplitHand, createGame, handValue, computeBlackjackPotentialPayout } from '@/lib/games/blackjack';
+import { createGame, handValue, computeBlackjackPotentialPayout } from '@/lib/games/blackjack';
+import {
+  finalizeBlackjackHand,
+  serializeBlackjackHands,
+} from '@/lib/games/blackjack-server';
 import { startSession } from '@/lib/games/session';
 import { prisma } from '@/lib/prisma';
 import { RiskEngine } from '@/lib/risk';
@@ -41,7 +45,7 @@ export async function POST(request: NextRequest) {
     if (bet < minBet) throw new BetTooSmallError(minBet);
     if (bet > maxBet) throw new BetTooLargeError(maxBet);
 
-    // Worst-case return for the initial hand (blackjack pays stake × (1 + payout)).
+    // Worst-case return for the initial hand (blackjack pays stake A- (1 + payout)).
     const riskCheck = await RiskEngine.checkBetAllowed(
       user.id,
       'blackjack',
@@ -68,7 +72,7 @@ export async function POST(request: NextRequest) {
     const sessionId = await startSession('blackjack', user.id, betTx.previousBalance);
     const gameState = createGame(sessionId, bet, bjConfig);
 
-    // Store shoe minus dealt cards but don't expose it
+    // Store the full state (including the shoe) server-side.
     await prisma.gameSession.update({
       where: { id: sessionId },
       data: { state: gameState as unknown as object },
@@ -89,22 +93,35 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // Sanitize state for client (hide remaining shoe, hide dealer hole card)
-    const clientState = {
+    // Natural blackjack (player and/or dealer) ends the hand immediately.
+    if (gameState.phase === 'done') {
+      const finalized = await finalizeBlackjackHand({
+        sessionId,
+        userId: user.id,
+        state: gameState,
+        config: bjConfig,
+      });
+      return NextResponse.json({
+        sessionId,
+        phase: 'done',
+        playerHands: serializeBlackjackHands(gameState, finalized.settlement),
+        dealerHand: gameState.dealerHand,
+        dealerValue: handValue(gameState.dealerHand),
+        settlement: finalized.settlement.hands,
+        totalPayout: finalized.totalPayout,
+        newBalance: finalized.balance,
+        balance: finalized.balance,
+      });
+    }
+
+    return NextResponse.json({
       sessionId,
-      playerHands: gameState.playerHands.map((h) => ({
-        cards: h.cards,
-        bet: h.bet,
-        doubled: h.doubled,
-        value: handValue(h.cards),
-        canSplit: canSplitHand(h),
-      })),
+      playerHands: serializeBlackjackHands(gameState),
       dealerVisible: [gameState.dealerHand[0]], // only show first dealer card
       phase: gameState.phase,
       currentHandIndex: gameState.currentHandIndex,
-    };
-
-    return NextResponse.json(clientState);
+      balance: betTx.newBalance,
+    });
   } catch (err) {
     return mapGameError(err);
   }

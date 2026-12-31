@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   canSplitHand,
+  createGame,
   handValue,
+  hit,
+  stand,
+  double,
+  split,
   isNaturalBlackjack,
   isBust,
   settle,
@@ -208,5 +213,128 @@ describe('settle', () => {
     };
     const result = settle(state, DEFAULT_CONFIG);
     expect(result.hands[0].outcome).toBe('win');
+  });
+});
+
+describe('createGame', () => {
+  it('records the configured dealer stand rule and ends natural hands immediately', () => {
+    const config = blackjackConfigSchema.parse({ dealerStandsOn: 18 });
+    const state = createGame('sess', 100, config);
+    expect(state.dealerStandsOn).toBe(18);
+    const natural =
+      isNaturalBlackjack(state.playerHands[0].cards) ||
+      isNaturalBlackjack(state.dealerHand);
+    expect(state.phase).toBe(natural ? 'done' : 'player');
+    expect(state.playerHands[0].bet).toBe(100);
+  });
+});
+
+describe('actions', () => {
+  function activeState(overrides: Partial<BlackjackState> = {}): BlackjackState {
+    return {
+      shoe: [card('5')],
+      playerHands: [
+        { cards: [card('5'), card('6')], bet: 100, doubled: false, settled: false, payout: 0 },
+        { cards: [card('9'), card('9')], bet: 100, doubled: false, settled: false, payout: 0 },
+      ],
+      dealerHand: [card('10'), card('7')], // stands on 17
+      phase: 'player',
+      sessionId: 'test',
+      currentHandIndex: 0,
+      dealerStandsOn: 17,
+      ...overrides,
+    };
+  }
+
+  it('rejects actions on a hand that is not the active hand or already settled', () => {
+    const state = activeState();
+    expect(() => hit(state, 1)).toThrow(/not currently active/);
+    expect(() => stand(state, 1)).toThrow(/not currently active/);
+    expect(() => double(state, 1)).toThrow(/not currently active/);
+
+    const settled = activeState({
+      playerHands: [
+        { cards: [card('5'), card('6')], bet: 100, doubled: false, settled: true, payout: 0 },
+        { cards: [card('9'), card('9')], bet: 100, doubled: false, settled: false, payout: 0 },
+      ],
+    });
+    expect(() => hit(settled, 0)).toThrow(/already complete/);
+  });
+
+  it('auto-advances to the next split hand on stand and marks the hand settled', () => {
+    const state = activeState();
+    const next = stand(state, 0);
+    expect(next.phase).toBe('player');
+    expect(next.currentHandIndex).toBe(1);
+    expect(next.playerHands[0].settled).toBe(true);
+  });
+
+  it('marks a doubled hand settled, doubles its stake, and moves on', () => {
+    const state = activeState({ shoe: [card('3')] });
+    const next = double(state, 0);
+    expect(next.playerHands[0].doubled).toBe(true);
+    expect(next.playerHands[0].bet).toBe(200);
+    expect(next.playerHands[0].cards).toHaveLength(3);
+    expect(next.playerHands[0].settled).toBe(true);
+    expect(next.currentHandIndex).toBe(1);
+  });
+
+  it('auto-advances when a hit reaches 21 or busts', () => {
+    const state = activeState({ shoe: [card('10')] });
+    const twentyOne = hit(state, 0);
+    expect(handValue(twentyOne.playerHands[0].cards)).toBe(21);
+    expect(twentyOne.playerHands[0].settled).toBe(true);
+    expect(twentyOne.currentHandIndex).toBe(1);
+
+    const bustState = activeState({
+      shoe: [card('K')],
+      playerHands: [
+        { cards: [card('5'), card('7')], bet: 100, doubled: false, settled: false, payout: 0 },
+        { cards: [card('9'), card('9')], bet: 100, doubled: false, settled: false, payout: 0 },
+      ],
+    });
+    const busted = hit(bustState, 0);
+    expect(isBust(busted.playerHands[0].cards)).toBe(true);
+    expect(busted.playerHands[0].settled).toBe(true);
+    expect(busted.currentHandIndex).toBe(1);
+  });
+
+  it('uses the state dealer stand rule when advancing to dealer play', () => {
+    const base = activeState({
+      shoe: [card('2')],
+      dealerHand: [card('10'), card('7')], // 17
+      playerHands: [
+        { cards: [card('10'), card('8')], bet: 100, doubled: false, settled: false, payout: 0 },
+      ],
+    });
+
+    // Stand on 17: dealer keeps 17 and loses to the player's 18.
+    const stand17 = stand({ ...base, dealerStandsOn: 17 }, 0);
+    expect(stand17.phase).toBe('done');
+    expect(handValue(stand17.dealerHand)).toBe(17);
+    expect(settle(stand17, DEFAULT_CONFIG).hands[0].outcome).toBe('win');
+
+    // Stand on 18: dealer must hit 17, drawing the 2 to make 19 and win.
+    const stand18 = stand({ ...base, dealerStandsOn: 18 }, 0);
+    expect(stand18.phase).toBe('done');
+    expect(handValue(stand18.dealerHand)).toBe(19);
+    expect(settle(stand18, DEFAULT_CONFIG).hands[0].outcome).toBe('loss');
+  });
+
+  it('splits a pair into two active hands with one fresh card each', () => {
+    const state = activeState({
+      shoe: [card('2'), card('3')],
+      playerHands: [
+        { cards: [card('8'), card('8')], bet: 100, doubled: false, settled: false, payout: 0 },
+      ],
+    });
+    const next = split(state, 0);
+    expect(next.playerHands).toHaveLength(2);
+    expect(next.playerHands[0].cards.map((c) => c.rank)).toEqual(['8', '3']);
+    expect(next.playerHands[1].cards.map((c) => c.rank)).toEqual(['8', '2']);
+    expect(next.playerHands[0].splitFrom).toBe(0);
+    expect(next.playerHands[1].splitFrom).toBe(0);
+    expect(next.currentHandIndex).toBe(0);
+    expect(() => split(next, 0)).toThrow(/cannot be split/);
   });
 });

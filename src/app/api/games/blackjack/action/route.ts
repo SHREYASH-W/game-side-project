@@ -10,12 +10,16 @@ import {
   stand,
   double,
   split,
-  settle,
   canSplitHand,
+  isBust,
   computeBlackjackPotentialPayout,
   type BlackjackState,
 } from '@/lib/games/blackjack';
-import { finishSession } from '@/lib/games/session';
+import {
+  finalizeBlackjackHand,
+  getUserBalance,
+  serializeBlackjackHands,
+} from '@/lib/games/blackjack-server';
 import { prisma } from '@/lib/prisma';
 import { RiskEngine } from '@/lib/risk';
 import { requirePlayer } from '@/lib/session-guards';
@@ -46,7 +50,6 @@ export async function POST(request: NextRequest) {
     const config = await getGameConfig('blackjack');
     const bjConfig = blackjackConfigSchema.parse(config.parsedConfig);
 
-    // Load session with optimistic concurrency check
     const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
 
     if (!session) {
@@ -67,11 +70,22 @@ export async function POST(request: NextRequest) {
 
     const hand = gameState.playerHands[handIndex];
     if (!hand) throw new InvalidStateError('Invalid hand index.');
+    if (handIndex !== gameState.currentHandIndex) {
+      throw new InvalidStateError('That hand is not currently active.');
+    }
+    if (hand.settled || isBust(hand.cards)) {
+      throw new InvalidStateError('That hand is already complete.');
+    }
+
+    let balanceAfterAction: number | null = null;
 
     // Apply action. Validate and calculate double/split before charging so an
     // invalid action can never take credits from the player.
     switch (action) {
       case 'hit':
+        if (handValue(hand.cards) >= 21) {
+          throw new InvalidStateError('Cannot hit a hand worth 21 or more.');
+        }
         gameState = hit(gameState, handIndex);
         break;
       case 'stand':
@@ -92,14 +106,17 @@ export async function POST(request: NextRequest) {
         );
         if (!doubleRisk.allowed) throw betGateError(doubleRisk);
 
-        await CreditService.adjust({
+        const doubleTx = await CreditService.adjust({
           userId: user.id,
           amount: -extraBet,
           type: 'BET',
           reason: `blackjack:double`,
           idempotencyKey: `bj:double:${sessionId}:${handIndex}`,
         });
-
+        if (doubleTx.duplicate) {
+          throw new InvalidStateError('That double has already been applied.');
+        }
+        balanceAfterAction = doubleTx.newBalance;
         gameState = nextState;
         break;
       }
@@ -118,14 +135,17 @@ export async function POST(request: NextRequest) {
         );
         if (!splitRisk.allowed) throw betGateError(splitRisk);
 
-        await CreditService.adjust({
+        const splitTx = await CreditService.adjust({
           userId: user.id,
           amount: -extraBet,
           type: 'BET',
           reason: `blackjack:split`,
           idempotencyKey: `bj:split:${sessionId}:${handIndex}`,
         });
-
+        if (splitTx.duplicate) {
+          throw new InvalidStateError('That split has already been applied.');
+        }
+        balanceAfterAction = splitTx.newBalance;
         gameState = nextState;
         break;
       }
@@ -134,7 +154,7 @@ export async function POST(request: NextRequest) {
     // Keep the session's Bet row in step with double/split stakes, priced at
     // the worst-case blackjack return so open-session exposure stays
     // payout-denominated.
-    const totalStaked = gameState.playerHands.reduce((sum, hand) => sum + hand.bet, 0);
+    const totalStaked = gameState.playerHands.reduce((sum, h) => sum + h.bet, 0);
     await prisma.bet.updateMany({
       where: { sessionId, userId: user.id },
       data: {
@@ -148,60 +168,22 @@ export async function POST(request: NextRequest) {
 
     // If game is now done, settle using pure card outcomes
     if (gameState.phase === 'done') {
-      const settlement = settle(gameState, bjConfig);
-
-      // Pay out winning hands
-      let finalBalance = 0;
-      for (const handResult of settlement.hands) {
-        if (handResult.payout > 0) {
-          const payTx = await CreditService.adjust({
-            userId: user.id,
-            amount: handResult.payout,
-            type: 'WIN',
-            reason: `blackjack:${handResult.outcome}:hand${handResult.handIndex}`,
-            idempotencyKey: `bj:payout:${sessionId}:${handResult.handIndex}`,
-          });
-          finalBalance = payTx.newBalance;
-        }
-      }
-
-      // Close the wager record with the realized payout.
-      await prisma.bet.updateMany({
-        where: { sessionId, userId: user.id },
-        data: {
-          payout: settlement.totalPayout,
-          outcome: { hands: settlement.hands } as object,
-        },
+      const finalized = await finalizeBlackjackHand({
+        sessionId,
+        userId: user.id,
+        state: gameState,
+        config: bjConfig,
       });
-
-      if (finalBalance === 0) {
-        const bal = await prisma.creditBalance.findUnique({ where: { userId: user.id } });
-        finalBalance = bal?.balance ?? 0;
-      }
-
-      await prisma.gameSession.update({
-        where: { id: sessionId },
-        data: { state: gameState as unknown as object },
-      });
-
-      await finishSession(sessionId, settlement.hands.map((h) => h.outcome).join(','), finalBalance);
 
       return NextResponse.json({
         phase: 'done',
-        playerHands: gameState.playerHands.map((h, i) => ({
-          cards: h.cards,
-          bet: h.bet,
-          doubled: h.doubled,
-          value: handValue(h.cards),
-          canSplit: canSplitHand(h),
-          outcome: settlement.hands[i]?.outcome,
-          payout: settlement.hands[i]?.payout ?? 0,
-        })),
+        playerHands: serializeBlackjackHands(gameState, finalized.settlement),
         dealerHand: gameState.dealerHand,
         dealerValue: handValue(gameState.dealerHand),
-        settlement: settlement.hands,
-        totalPayout: settlement.totalPayout,
-        newBalance: finalBalance,
+        settlement: finalized.settlement.hands,
+        totalPayout: finalized.totalPayout,
+        newBalance: finalized.balance,
+        balance: finalized.balance,
       });
     }
 
@@ -211,17 +193,14 @@ export async function POST(request: NextRequest) {
       data: { state: gameState as unknown as object },
     });
 
+    const balance = balanceAfterAction ?? (await getUserBalance(user.id));
+
     return NextResponse.json({
       phase: gameState.phase,
       currentHandIndex: gameState.currentHandIndex,
-      playerHands: gameState.playerHands.map((h) => ({
-        cards: h.cards,
-        bet: h.bet,
-        doubled: h.doubled,
-        value: handValue(h.cards),
-        canSplit: canSplitHand(h),
-      })),
+      playerHands: serializeBlackjackHands(gameState),
       dealerVisible: [gameState.dealerHand[0]],
+      balance,
     });
   } catch (err) {
     return mapGameError(err);

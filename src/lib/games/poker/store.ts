@@ -211,8 +211,8 @@ function predictActionContribution(
   action: Action,
   amount: number,
 ): number {
-  const contributed = table.potContributions[seat.userId] ?? 0;
-  const callAmount = table.currentBet - contributed;
+  const contributed = table.streetContributions[seat.userId] ?? 0;
+  const callAmount = Math.max(0, table.currentBet - contributed);
 
   switch (action) {
     case 'fold':
@@ -238,22 +238,11 @@ function predictBlinds(
   smallBlind: number,
   bigBlind: number,
 ): { userId: string; blind: number; stack: number }[] {
-  const active = table.activeSeats().slice().sort((a, b) => a.seatIndex - b.seatIndex);
-  if (active.length < 2) return [];
-
-  const indices = active.map((s) => s.seatIndex);
-  const nextAfter = (from: number): number =>
-    indices.find((idx) => idx > from) ?? indices[0];
-
-  const sbIndex = nextAfter(table.dealerButton);
-  const bbIndex = nextAfter(sbIndex);
-
-  const blinds: { userId: string; blind: number; stack: number }[] = [];
-  const sbSeat = active.find((s) => s.seatIndex === sbIndex);
-  const bbSeat = active.find((s) => s.seatIndex === bbIndex);
-  if (sbSeat) blinds.push({ userId: sbSeat.userId, blind: Math.min(smallBlind, sbSeat.stack), stack: sbSeat.stack });
-  if (bbSeat) blinds.push({ userId: bbSeat.userId, blind: Math.min(bigBlind, bbSeat.stack), stack: bbSeat.stack });
-  return blinds;
+  return table.previewNextBlinds().map((post) => ({
+    userId: post.userId,
+    blind: Math.min(post.kind === 'small' ? smallBlind : bigBlind, post.stack),
+    stack: post.stack,
+  }));
 }
 
 // ---------------------------------------------------------------------------

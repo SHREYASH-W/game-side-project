@@ -29,6 +29,9 @@ export interface BlackjackState {
   phase: GamePhase;
   sessionId: string;
   currentHandIndex: number;
+  /** Dealer stand threshold this hand was dealt with (17 or 18). Optional for
+   *  backwards compatibility with persisted states created before it existed. */
+  dealerStandsOn?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,16 +126,21 @@ export function isNaturalBlackjack(cards: Card[]): boolean {
 // Game creation
 // ---------------------------------------------------------------------------
 
+function drawFromShoe(shoe: Card[]): Card {
+  const card = shoe.pop();
+  if (!card) throw new Error('The shoe is empty');
+  return card;
+}
+
 export function createGame(
   sessionId: string,
   bet: number,
   config: BlackjackConfig,
 ): BlackjackState {
   const shoe = buildShoe(config.deckCount);
-  const draw = () => shoe.pop()!;
 
-  const playerCards = [draw(), draw()];
-  const dealerCards = [draw(), draw()];
+  const playerCards = [drawFromShoe(shoe), drawFromShoe(shoe)];
+  const dealerCards = [drawFromShoe(shoe), drawFromShoe(shoe)];
 
   const playerHand: PlayerHand = {
     cards: playerCards,
@@ -142,13 +150,20 @@ export function createGame(
     payout: 0,
   };
 
+  // A natural blackjack (either side) ends the hand immediately: the player
+  // never gets to hit/double/split a blackjack, and a dealer blackjack beats
+  // every non-natural hand without the player acting.
+  const naturalEnded =
+    isNaturalBlackjack(playerCards) || isNaturalBlackjack(dealerCards);
+
   return {
     shoe,
     playerHands: [playerHand],
     dealerHand: dealerCards,
-    phase: 'player',
+    phase: naturalEnded ? 'done' : 'player',
     sessionId,
     currentHandIndex: 0,
+    dealerStandsOn: config.dealerStandsOn,
   };
 }
 
@@ -156,60 +171,89 @@ export function createGame(
 // Actions
 // ---------------------------------------------------------------------------
 
-export function hit(state: BlackjackState, handIndex: number): BlackjackState {
+function requirePlayableHand(
+  state: BlackjackState,
+  handIndex: number,
+  action: string,
+): PlayerHand {
+  if (state.phase !== 'player') {
+    throw new Error(`Cannot ${action} in this phase`);
+  }
   const hand = state.playerHands[handIndex];
   if (!hand) throw new Error('Invalid hand index');
-  if (state.phase !== 'player') throw new Error('Cannot hit in this phase');
+  if (handIndex !== state.currentHandIndex) {
+    throw new Error('That hand is not currently active');
+  }
+  if (hand.settled || isBust(hand.cards)) {
+    throw new Error('That hand is already complete');
+  }
+  return hand;
+}
 
-  const newCard = state.shoe.pop()!;
+export function hit(state: BlackjackState, handIndex: number): BlackjackState {
+  const hand = requirePlayableHand(state, handIndex, 'hit');
+  if (handValue(hand.cards) >= 21) {
+    throw new Error('Cannot hit a hand worth 21 or more');
+  }
+
+  const shoe = [...state.shoe];
+  const newCard = drawFromShoe(shoe);
   const newCards = [...hand.cards, newCard];
+  const busted = isBust(newCards);
+  const reached21 = !busted && handValue(newCards) === 21;
   const newHands = [...state.playerHands];
-  newHands[handIndex] = { ...hand, cards: newCards };
+  newHands[handIndex] = {
+    ...hand,
+    cards: newCards,
+    settled: busted || reached21,
+  };
 
-  let newState: BlackjackState = { ...state, playerHands: newHands };
+  const newState: BlackjackState = { ...state, shoe, playerHands: newHands };
 
-  // Auto-advance if busted
-  if (isBust(newCards)) {
-    newState = advanceHand(newState, handIndex);
+  // Auto-advance on bust or 21 (no reason to draw again).
+  if (busted || reached21) {
+    return advanceHand(newState, handIndex);
   }
 
   return newState;
 }
 
 export function stand(state: BlackjackState, handIndex: number): BlackjackState {
-  if (state.phase !== 'player') throw new Error('Cannot stand in this phase');
-  return advanceHand(state, handIndex);
+  const hand = requirePlayableHand(state, handIndex, 'stand');
+  const newHands = [...state.playerHands];
+  newHands[handIndex] = { ...hand, settled: true };
+  return advanceHand({ ...state, playerHands: newHands }, handIndex);
 }
 
 export function double(state: BlackjackState, handIndex: number): BlackjackState {
-  const hand = state.playerHands[handIndex];
-  if (!hand) throw new Error('Invalid hand index');
-  if (state.phase !== 'player') throw new Error('Cannot double in this phase');
+  const hand = requirePlayableHand(state, handIndex, 'double');
   if (hand.cards.length !== 2) throw new Error('Can only double on initial two cards');
 
-  const newCard = state.shoe.pop()!;
+  const shoe = [...state.shoe];
+  const newCard = drawFromShoe(shoe);
   const newCards = [...hand.cards, newCard];
   const newHands = [...state.playerHands];
-  newHands[handIndex] = { ...hand, cards: newCards, bet: hand.bet * 2, doubled: true };
+  newHands[handIndex] = {
+    ...hand,
+    cards: newCards,
+    bet: hand.bet * 2,
+    doubled: true,
+    settled: true,
+  };
 
-  let newState: BlackjackState = { ...state, playerHands: newHands };
   // Double always auto-stands
-  newState = advanceHand(newState, handIndex);
-
-  return newState;
+  return advanceHand({ ...state, shoe, playerHands: newHands }, handIndex);
 }
 
 export function split(state: BlackjackState, handIndex: number): BlackjackState {
-  const hand = state.playerHands[handIndex];
-  if (!hand) throw new Error('Invalid hand index');
-  if (state.phase !== 'player') throw new Error('Cannot split in this phase');
+  const hand = requirePlayableHand(state, handIndex, 'split');
   if (!canSplitHand(hand)) {
     throw new Error('This hand cannot be split.');
   }
 
   const shoe = [...state.shoe];
-  const card1 = shoe.pop()!;
-  const card2 = shoe.pop()!;
+  const card1 = drawFromShoe(shoe);
+  const card2 = drawFromShoe(shoe);
 
   const hand1: PlayerHand = {
     cards: [hand.cards[0], card1],
@@ -236,17 +280,25 @@ export function split(state: BlackjackState, handIndex: number): BlackjackState 
     ...state.playerHands.slice(handIndex + 1),
   ];
 
-  return { ...state, shoe, playerHands: newHands };
+  return {
+    ...state,
+    shoe,
+    playerHands: newHands,
+    currentHandIndex: handIndex,
+  };
 }
 
 function advanceHand(state: BlackjackState, handIndex: number): BlackjackState {
-  // Check if there are more hands to play
-  const nextUnplayed = state.playerHands.findIndex(
-    (h, i) => i > handIndex && !h.settled && !isBust(h.cards),
-  );
+  // Prefer the next hand after the one just completed, then wrap around to
+  // catch any earlier unsettled hands (e.g. after a split inserts a hand).
+  const isPlayable = (h: PlayerHand) => !h.settled && !isBust(h.cards);
+  let nextIndex = state.playerHands.findIndex((h, i) => i > handIndex && isPlayable(h));
+  if (nextIndex === -1) {
+    nextIndex = state.playerHands.findIndex((h) => isPlayable(h));
+  }
 
-  if (nextUnplayed !== -1) {
-    return { ...state, currentHandIndex: nextUnplayed };
+  if (nextIndex !== -1) {
+    return { ...state, currentHandIndex: nextIndex };
   }
 
   // All player hands done — move to dealer phase
@@ -257,10 +309,9 @@ function advanceHand(state: BlackjackState, handIndex: number): BlackjackState {
 // Dealer play
 // ---------------------------------------------------------------------------
 
-function dealerPlay(state: BlackjackState): BlackjackState {
+function runDealer(state: BlackjackState, standOn: number): BlackjackState {
   const shoe = [...state.shoe];
   let dealerCards = [...state.dealerHand];
-  const standOn = 17; // will be overridden in settlement with config
 
   while (handValue(dealerCards) < standOn) {
     const card = shoe.pop();
@@ -271,17 +322,15 @@ function dealerPlay(state: BlackjackState): BlackjackState {
   return { ...state, shoe, dealerHand: dealerCards, phase: 'done' };
 }
 
+function dealerPlay(state: BlackjackState): BlackjackState {
+  return runDealer(state, state.dealerStandsOn ?? 17);
+}
+
 export function dealerPlayWithConfig(state: BlackjackState, config: BlackjackConfig): BlackjackState {
-  const shoe = [...state.shoe];
-  let dealerCards = [...state.dealerHand];
-
-  while (handValue(dealerCards) < config.dealerStandsOn) {
-    const card = shoe.pop();
-    if (!card) break;
-    dealerCards = [...dealerCards, card];
-  }
-
-  return { ...state, shoe, dealerHand: dealerCards, phase: 'done' };
+  return {
+    ...runDealer(state, config.dealerStandsOn),
+    dealerStandsOn: config.dealerStandsOn,
+  };
 }
 
 // ---------------------------------------------------------------------------

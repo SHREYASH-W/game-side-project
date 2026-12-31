@@ -85,8 +85,8 @@ function predictActionContribution(
 ): number {
   const seat = table.seatFor(userId);
   if (!seat) throw new PokerError('Not seated at this table');
-  const contributed = table.potContributions[userId] ?? 0;
-  const callAmount = table.currentBet - contributed;
+  const contributed = table.streetContributions[userId] ?? 0;
+  const callAmount = Math.max(0, table.currentBet - contributed);
   switch (action) {
     case 'fold':
     case 'check':
@@ -101,18 +101,11 @@ function predictActionContribution(
 }
 
 function predictedBlinds(table: PokerTable): Array<{ userId: string; amount: number; stack: number }> {
-  const active = table.activeSeats().slice().sort((a, b) => a.seatIndex - b.seatIndex);
-  if (active.length < 2) return [];
-  const indices = active.map((seat) => seat.seatIndex);
-  const nextAfter = (from: number) => indices.find((index) => index > from) ?? indices[0];
-  const smallIndex = nextAfter(table.dealerButton);
-  const bigIndex = nextAfter(smallIndex);
-  const smallSeat = active.find((seat) => seat.seatIndex === smallIndex);
-  const bigSeat = active.find((seat) => seat.seatIndex === bigIndex);
-  const result: Array<{ userId: string; amount: number; stack: number }> = [];
-  if (smallSeat) result.push({ userId: smallSeat.userId, amount: Math.min(table.smallBlindAmount, smallSeat.stack), stack: smallSeat.stack });
-  if (bigSeat) result.push({ userId: bigSeat.userId, amount: Math.min(table.bigBlindAmount, bigSeat.stack), stack: bigSeat.stack });
-  return result;
+  return table.previewNextBlinds().map((post) => ({
+    userId: post.userId,
+    amount: post.amount,
+    stack: post.stack,
+  }));
 }
 
 async function upsertTableBet(
@@ -153,11 +146,17 @@ async function startHandIfReady(
   table: PokerTable,
   fromShowdown = false,
 ): Promise<void> {
-  if ((table.phase !== 'waiting' && !(fromShowdown && table.phase === 'showdown')) || table.activeSeats().length < 2) return;
+  if (
+    (table.phase !== 'waiting' && !(fromShowdown && table.phase === 'showdown')) ||
+    table.fundedSeats().length < 2
+  ) {
+    return;
+  }
 
   const config = await getGameConfig('poker');
   const pokerConfig = pokerConfigSchema.parse(config.parsedConfig);
-  for (const blind of predictedBlinds(table)) {
+  const blinds = predictedBlinds(table);
+  for (const blind of blinds) {
     const gate = evaluateBetGate({
       stake: blind.amount,
       maxBet: pokerConfig.maxBuyIn,
@@ -178,7 +177,7 @@ async function startHandIfReady(
     },
     data: { endedAt: new Date() },
   });
-  const firstPlayer = table.activeSeats()[0];
+  const firstPlayer = table.fundedSeats()[0] ?? table.activeSeats()[0];
   if (!firstPlayer) throw new PokerError('No active players at this table');
   const session = await tx.gameSession.create({
     data: {
@@ -189,6 +188,16 @@ async function startHandIfReady(
     },
   });
   table.sessionId = session.id;
+
+  if (table.phase === 'showdown') {
+    // Everyone was all-in from the blinds, so startHand ran the board out.
+    // Record the posted blinds and settle the hand immediately.
+    for (const blind of blinds) {
+      if (blind.amount > 0) await upsertTableBet(tx, table, blind.userId, blind.amount);
+    }
+    await persistShowdown(tx, table, {});
+    return;
+  }
 
   for (const [userId, amount] of Object.entries(table.potContributions)) {
     if (amount > 0) await upsertTableBet(tx, table, userId, amount);
@@ -315,6 +324,19 @@ export async function joinPersistentPokerTable(input: {
       if (input.buyIn < pokerConfig.minBuyIn || input.buyIn > pokerConfig.maxBuyIn) {
         throw new PokerError(`Buy-in must be between ${pokerConfig.minBuyIn} and ${pokerConfig.maxBuyIn}.`);
       }
+      const balanceRow = await tx.creditBalance.findUnique({
+        where: { userId: input.userId },
+        select: { balance: true },
+      });
+      const buyInGate = evaluateBetGate({
+        stake: input.buyIn,
+        maxBet: pokerConfig.maxBuyIn,
+        balance: balanceRow?.balance ?? 0,
+        potentialPayout: input.buyIn,
+        openExposure: 0,
+        maxPayoutExposure: pokerConfig.maxPayoutExposure,
+      });
+      if (!buyInGate.allowed) throw new PokerError(buyInGate.reason ?? 'Poker buy-in was rejected.');
       table.join(input.userId, input.username, input.buyIn);
       const debit = await CreditService.adjustInTransaction(tx, {
         userId: input.userId,
@@ -420,6 +442,9 @@ export async function startNextPersistentPokerHand(
     const table = stateFromRow(row);
     if (!table.seatFor(userId)) throw new PokerError('Not seated at this table');
     if (table.phase !== 'showdown') throw new PokerError('The current hand is not finished yet');
+    if (table.fundedSeats().length < 2) {
+      throw new PokerError('Need at least 2 players with chips to start the next hand.');
+    }
 
     await startHandIfReady(tx, table, true);
     await saveTableState(tx, table);
@@ -441,9 +466,10 @@ export async function leavePersistentPokerTable(tableId: string, userId: string)
       throw new PokerError('You are all-in; wait for the hand to finish before leaving.');
     }
 
+    const wasHandInProgress = table.phase !== 'waiting' && table.phase !== 'showdown';
     const previousPot = { ...table.potContributions };
     table.forceFold(userId);
-    if (table.phase === 'showdown') {
+    if (wasHandInProgress && table.phase === 'showdown') {
       await persistShowdown(tx, table, previousPot);
     }
 
