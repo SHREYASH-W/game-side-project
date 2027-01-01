@@ -12,7 +12,7 @@ import { ResultBanner } from '@/components/games/ResultBanner';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
 import { RouletteQuickBetPad } from '@/components/games/roulette/RouletteQuickBetPad';
-import { playChipSound, isSoundMuted, setSoundMuted } from '@/components/games/roulette/roulette-audio';
+import { useAudio } from '@/components/audio/AudioProvider';
 import {
   CHIP_DENOMINATIONS,
   CHIP_STYLES,
@@ -129,15 +129,12 @@ export default function RoulettePage() {
   const [spinning, setSpinning] = useState(false);
   const [spinRequest, setSpinRequest] = useState<SpinRequest | null>(null);
   const [result, setResult] = useState<RouletteResult | null>(null);
-  const [muted, setMuted] = useState(false);
   const [recentResults, setRecentResults] = useState<Array<{ result: number; color: string }>>([]);
+  const { settings: audioSettings, updateSettings: updateAudioSettings, play: playAudio } = useAudio();
+  const muted = audioSettings.muted || !audioSettings.games.roulette.enabled;
 
   const pendingResultRef = useRef<RouletteResult | null>(null);
   const spinTokenRef = useRef(0);
-
-  useEffect(() => {
-    setMuted(isSoundMuted());
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -191,9 +188,9 @@ export default function RoulettePage() {
         }
         return [...prev, { type, value, amount: chipDenomination, chips: [chipDenomination] }];
       });
-      playChipSound(chipDenomination);
+      playAudio('roulette', 'chip', { value: chipDenomination });
     },
-    [spinning, totalStake, chipDenomination, maxBet, balanceLoaded, balance, toastWarning],
+    [spinning, totalStake, chipDenomination, maxBet, balanceLoaded, balance, toastWarning, playAudio],
   );
 
   const removeChip = useCallback(
@@ -224,9 +221,9 @@ export default function RoulettePage() {
         next.splice(idx, 1);
         return next;
       });
-      if (removedChip !== null) playChipSound(removedChip);
+      if (removedChip !== null) playAudio('roulette', 'chip', { value: removedChip });
     },
-    [spinning],
+    [spinning, playAudio],
   );
 
   const removeBet = useCallback(
@@ -332,18 +329,16 @@ export default function RoulettePage() {
       );
       setBets([]);
       setHistory([]);
+      playAudio('roulette', data.totalPayout > 0 ? 'win' : 'lose');
     }
     setSpinning(false);
-  }, [setBalance]);
+  }, [setBalance, playAudio]);
 
   const toggleSound = useCallback(() => {
-    setMuted((prev) => {
-      const next = !prev;
-      setSoundMuted(next);
-      if (!next) playChipSound(25);
-      return next;
-    });
-  }, []);
+    const next = !audioSettings.muted;
+    updateAudioSettings({ muted: next });
+    if (!next) playAudio('roulette', 'chip', { value: 25 });
+  }, [audioSettings.muted, updateAudioSettings, playAudio]);
 
   const canSpin = !spinning && bets.length > 0 && totalStake >= minBet && totalStake <= maxBet;
 
@@ -437,7 +432,7 @@ export default function RoulettePage() {
                     whileTap={{ scale: 0.92 }}
                     onClick={() => {
                       setChipDenomination(value);
-                      playChipSound(value);
+                      playAudio('roulette', 'chip', { value });
                     }}
                     aria-pressed={selected}
                     aria-label={`Select ${value} credit chip`}

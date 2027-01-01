@@ -220,9 +220,9 @@ const pokerEngine = {
 };
 
 const predictionEngine = {
-  /** Fee-adjusted notional RTP for a fully collateralized share trade. */
-  theoreticalRTP(tradingFeeRate: number): number {
-    return 1 - tradingFeeRate;
+  /** Pari-mutuel pools distribute the total pool minus the disclosed commission. */
+  theoreticalRTP(commissionRate: number): number {
+    return 1 - commissionRate;
   },
 };
 
@@ -296,7 +296,7 @@ export function calculateTheoreticalRTP(gameSlug: string, config: unknown): numb
 
     case 'prediction': {
       const parsed = predictionConfigSchema.parse(config ?? {});
-      return HouseEdgeEngine.prediction.theoreticalRTP(parsed.tradingFeeRate);
+      return HouseEdgeEngine.prediction.theoreticalRTP(parsed.commissionRate);
     }
 
     case 'crash': {

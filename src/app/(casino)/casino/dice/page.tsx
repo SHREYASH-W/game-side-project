@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/Badge';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
+import { useAudio } from '@/components/audio/AudioProvider';
 
 const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 
@@ -25,6 +26,7 @@ export default function DicePage() {
     maxBet: configuredMaxBet,
   } = useGameConfig('dice');
   const { error: toastError } = useToast();
+  const { play: playAudio } = useAudio();
   const [direction, setDirection] = useState<Direction>('over');
   const [target, setTarget] = useState(3);
   const minBet = configuredMinBet ?? 100;
@@ -52,6 +54,7 @@ export default function DicePage() {
     setLoading(true);
     setRolling(true);
     setResult(null);
+    playAudio('dice', 'roll');
 
     const key = `dice-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -73,6 +76,7 @@ export default function DicePage() {
         setRolling(false);
         setResult(data);
         setBalance(data.newBalance);
+        playAudio('dice', data.won ? 'win' : 'lose');
       }, 1000);
     } catch {
       toastError('Network error', 'Could not reach the server.');
@@ -80,7 +84,7 @@ export default function DicePage() {
     } finally {
       setLoading(false);
     }
-  }, [direction, target, amount, setBalance, toastError]);
+  }, [direction, target, amount, setBalance, toastError, playAudio]);
 
   const displayDice = result?.dice ?? [1];
 

@@ -10,6 +10,7 @@ import { ResultBanner } from '@/components/games/ResultBanner';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
+import { useAudio } from '@/components/audio/AudioProvider';
 
 type CoinSide = 'heads' | 'tails';
 
@@ -22,6 +23,7 @@ export default function CoinflipPage() {
     maxBet: configuredMaxBet,
   } = useGameConfig('coinflip');
   const { error: toastError } = useToast();
+  const { play: playAudio } = useAudio();
   const minBet = configuredMinBet ?? 1;
   const maxBet = configuredMaxBet ?? 1000;
   const [choice, setChoice] = useState<CoinSide>('heads');
@@ -34,6 +36,7 @@ export default function CoinflipPage() {
     setLoading(true);
     setResult(null);
     setFlipping(true);
+    playAudio('coinflip', 'flip');
 
     const key = `cf-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -55,6 +58,7 @@ export default function CoinflipPage() {
         setFlipping(false);
         setResult({ outcome: data.outcome, won: data.won, payout: data.payout });
         setBalance(data.newBalance);
+        playAudio('coinflip', data.won ? 'win' : 'lose');
       }, 1200);
     } catch {
       toastError('Network error', 'Could not reach the server.');
@@ -62,7 +66,7 @@ export default function CoinflipPage() {
     } finally {
       setLoading(false);
     }
-  }, [choice, amount, setBalance, toastError]);
+  }, [choice, amount, setBalance, toastError, playAudio]);
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
@@ -88,7 +92,10 @@ export default function CoinflipPage() {
           {(['heads', 'tails'] as CoinSide[]).map((side) => (
             <button
               key={side}
-              onClick={() => setChoice(side)}
+              onClick={() => {
+                setChoice(side);
+                playAudio('coinflip', 'click');
+              }}
               className={`rounded-xl border py-4 text-lg font-bold capitalize transition-all ${
                 choice === side
                   ? 'border-[color:var(--accent)] bg-[rgb(var(--accent-rgb)/0.2)] text-[color:var(--accent)]'

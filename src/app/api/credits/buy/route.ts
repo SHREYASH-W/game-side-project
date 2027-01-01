@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
 
   // Alert every admin.
   const admins = await prisma.user.findMany({
-    where: { role: 'ADMIN' },
+    where: { role: { in: ['OWNER', 'ADMIN'] } },
     select: { id: true, username: true },
   });
 

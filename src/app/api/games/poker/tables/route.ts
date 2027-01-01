@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { randomBytes } from 'crypto';
 
 import { checkCsrf } from '@/lib/csrf';
-import { requirePlayer } from '@/lib/session-guards';
+import { isAdminRole, requirePlayer } from '@/lib/session-guards';
 import { getGameConfig, pokerConfigSchema } from '@/lib/games/config';
 import { createPersistentPokerTable, listPersistentPublicTables } from '@/lib/games/poker/durable-store';
 import { mapGameError } from '@/lib/games/response';
@@ -26,7 +26,7 @@ export async function GET() {
   try {
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
-    const tables = await listPersistentPublicTables(guard.user.id, guard.user.role === 'ADMIN');
+    const tables = await listPersistentPublicTables(guard.user.id, isAdminRole(guard.user.role));
     return NextResponse.json({ tables });
   } catch (err) {
     return mapGameError(err);

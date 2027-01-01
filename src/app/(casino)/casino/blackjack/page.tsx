@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
-import { playChipSound } from '@/components/games/roulette/roulette-audio';
+import { useAudio } from '@/components/audio/AudioProvider';
 import {
   CHIP_DENOMINATIONS,
   CHIP_STYLES,
@@ -94,6 +94,7 @@ export default function BlackjackPage() {
     maxBet: configuredMaxBet,
   } = useGameConfig('blackjack');
   const { error: toastError, warning: toastWarning } = useToast();
+  const { play: playAudio } = useAudio();
   const minBet = configuredMinBet ?? 1;
   const maxBet = configuredMaxBet ?? 500;
 
@@ -127,6 +128,33 @@ export default function BlackjackPage() {
       if (next !== null) setBalance(next);
     },
     [setBalance],
+  );
+
+  const playBlackjackOutcome = useCallback(
+    (data: { phase?: unknown; settlement?: unknown; playerHands?: unknown; totalPayout?: unknown }) => {
+      if (data.phase !== 'done') return;
+      const outcomes = Array.isArray(data.settlement)
+        ? data.settlement
+            .map((item) => (item && typeof item === 'object' ? (item as { outcome?: unknown }).outcome : null))
+            .filter((outcome): outcome is string => typeof outcome === 'string')
+        : [];
+      const hands = Array.isArray(data.playerHands) ? data.playerHands : [];
+      const stake = hands.reduce((sum, hand) => {
+        const bet = hand && typeof hand === 'object' ? (hand as { bet?: unknown }).bet : 0;
+        return sum + (typeof bet === 'number' ? bet : 0);
+      }, 0);
+      const payout = typeof data.totalPayout === 'number' ? data.totalPayout : 0;
+      if (outcomes.length > 0 && outcomes.every((outcome) => outcome === 'push')) {
+        playAudio('blackjack', 'push');
+      } else if (payout > stake) {
+        playAudio('blackjack', 'win');
+      } else if (payout === stake) {
+        playAudio('blackjack', 'push');
+      } else {
+        playAudio('blackjack', 'lose');
+      }
+    },
+    [playAudio],
   );
 
   const startGame = useCallback(async () => {
@@ -172,13 +200,15 @@ export default function BlackjackPage() {
         setPhase('player');
         setSettlement(null);
       }
+      if (data.phase === 'done') playBlackjackOutcome(data);
+      else playAudio('blackjack', 'deal');
     } catch {
       toastError('Network error', 'Could not reach the server.');
     } finally {
       busyRef.current = false;
       setLoading(false);
     }
-  }, [applyBalance, balance, maxBet, minBet, toastError, toastWarning, totalStake]);
+  }, [applyBalance, balance, maxBet, minBet, toastError, toastWarning, totalStake, playAudio, playBlackjackOutcome]);
 
   const doAction = useCallback(
     async (action: 'hit' | 'stand' | 'double' | 'split', handIndex: number) => {
@@ -205,10 +235,12 @@ export default function BlackjackPage() {
           setCurrentHandIndex(0);
           setSettlement(Array.isArray(data.settlement) ? data.settlement : null);
           setTotalPayout(typeof data.totalPayout === 'number' ? data.totalPayout : 0);
+          playBlackjackOutcome(data);
         } else {
           setDealerVisible(data.dealerVisible ?? []);
           setCurrentHandIndex(data.currentHandIndex ?? 0);
           setPhase('player');
+          playAudio('blackjack', action === 'stand' ? 'click' : action === 'split' ? 'deal' : 'card');
         }
       } catch {
         toastError('Network error', 'Could not reach the server.');
@@ -217,7 +249,7 @@ export default function BlackjackPage() {
         setLoading(false);
       }
     },
-    [applyBalance, sessionId, toastError],
+    [applyBalance, sessionId, toastError, playAudio, playBlackjackOutcome],
   );
 
   const reset = () => {
@@ -243,14 +275,14 @@ export default function BlackjackPage() {
       return;
     }
     setChips((prev) => [...prev, denom]);
-    playChipSound(denom);
+    playAudio('blackjack', 'chip', { value: denom });
   };
 
   const removeChip = () => {
     if (phase !== 'idle' || chips.length === 0) return;
     const removed = chips[chips.length - 1];
     setChips((prev) => prev.slice(0, -1));
-    playChipSound(removed);
+    playAudio('blackjack', 'chip', { value: removed });
   };
 
   const clearChips = () => {
@@ -359,7 +391,7 @@ export default function BlackjackPage() {
                     disabled={loading}
                     onClick={() => {
                       setChipDenomination(value);
-                      playChipSound(value);
+                      playAudio('blackjack', 'chip', { value });
                     }}
                     aria-pressed={selected}
                     aria-label={`Select ${value} credit chip`}

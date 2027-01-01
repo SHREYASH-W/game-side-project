@@ -132,12 +132,15 @@ const GAME_CONFIGS = [
   },
   {
     gameSlug: 'prediction',
-    name: 'Prediction Exchange',
+    name: 'Prediction',
     entryFee: 0,
     minBet: 1,
     maxBet: 10000,
     payoutMultiplier: 1,
-    customConfig: { tradingFeeRate: 0.01, maxOrderSize: 10000, minPrice: 0.01, maxPrice: 0.99 },
+    customConfig: {
+      commissionRate: 0.04,
+      categories: ['POLITICS', 'MILITARY', 'ECONOMY', 'WORLD EVENTS', 'COMMUNITY'],
+    },
   },
   {
     gameSlug: 'crash',
@@ -186,11 +189,12 @@ async function main(prisma: import('@prisma/client').PrismaClient): Promise<void
 
   const adminHash = await bcrypt.hash(adminPassword, 12);
 
+  // The configured admin account is the single protected OWNER.
   const owner = await prisma.user.upsert({
     where: { username: adminUsername },
     update: {
       email: adminEmail,
-      role: Role.ADMIN,
+      role: Role.OWNER,
       status: UserStatus.APPROVED,
       passwordHash: adminHash,
     },
@@ -198,7 +202,7 @@ async function main(prisma: import('@prisma/client').PrismaClient): Promise<void
       username: adminUsername,
       email: adminEmail,
       passwordHash: adminHash,
-      role: Role.ADMIN,
+      role: Role.OWNER,
       status: UserStatus.APPROVED,
     },
   });
@@ -303,7 +307,7 @@ async function main(prisma: import('@prisma/client').PrismaClient): Promise<void
     }
   }
 
-  console.log('Seed complete: owner admin, 8 game configs, platform settings, 4 example players.');
+  console.log('Seed complete: protected owner, 8 game configs, platform settings, 4 example players.');
 }
 
 async function run(): Promise<void> {

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { PredictionLobbyClient } from './PredictionLobbyClient';
 
-export default async function PredictionExchangePage() {
+export default async function PredictionEventsPage() {
   const session = await auth();
   if (!session?.user?.id) redirect('/login');
   return <PredictionLobbyClient />;

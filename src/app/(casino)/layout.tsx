@@ -2,8 +2,10 @@ import { redirect } from 'next/navigation';
 
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { isAdminRole } from '@/lib/session-guards';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
+import { AudioProvider } from '@/components/audio/AudioProvider';
 
 export default async function CasinoLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -22,21 +24,24 @@ export default async function CasinoLayout({ children }: { children: React.React
   ]);
 
   if (!user) redirect('/login');
-  if (user.status !== 'APPROVED' && user.role !== 'ADMIN') redirect('/pending');
+  const admin = isAdminRole(user.role);
+  if (user.status !== 'APPROVED' && !admin) redirect('/pending');
 
-  const isAdmin = user.role === 'ADMIN';
+  const isAdmin = admin;
 
   return (
-    <div className="min-h-screen">
-      <SiteHeader
-        initialBalance={balance?.balance ?? 0}
-        username={user.username}
-        avatarUrl={profile?.avatar ?? null}
-        isAdmin={isAdmin}
-        initialUnread={unreadCount}
-      />
-      <main className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8">{children}</main>
-      <ThemeSwitcher visible={isAdmin} />
-    </div>
+    <AudioProvider>
+      <div className="min-h-screen">
+        <SiteHeader
+          initialBalance={balance?.balance ?? 0}
+          username={user.username}
+          avatarUrl={profile?.avatar ?? null}
+          isAdmin={isAdmin}
+          initialUnread={unreadCount}
+        />
+        <main className="mx-auto max-w-7xl px-3 py-6 sm:px-4 sm:py-8">{children}</main>
+        <ThemeSwitcher visible={isAdmin} />
+      </div>
+    </AudioProvider>
   );
 }

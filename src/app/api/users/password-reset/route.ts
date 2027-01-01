@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     });
 
     const admins = await tx.user.findMany({
-      where: { role: 'ADMIN' },
+      where: { role: { in: ['OWNER', 'ADMIN'] } },
       select: { id: true },
     });
 

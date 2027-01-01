@@ -108,3 +108,13 @@ export const Club = (p: IconProps) => <Icon {...p}><path d="M12 3a3.2 3.2 0 0 1 
 export const Spade = (p: IconProps) => <Icon {...p}><path d="M12 2c1.6 3.2 6 4.7 6 8.7a4.4 4.4 0 0 1-6.1 4.1c.2 2.1.8 3.7 2.1 5.2H10c1.3-1.5 1.9-3.1 2.1-5.2A4.4 4.4 0 0 1 6 10.7C6 6.7 10.4 5.2 12 2Z"/></Icon>;
 
 export const Cherry = (p: IconProps) => <Icon {...p}><circle cx="8" cy="17" r="3"/><circle cx="16" cy="17" r="3"/><path d="M8 14c0-6 3-9 8-10"/><path d="M16 14c0-5-1.5-7.5-4-9"/></Icon>;
+
+export const Volume2 = (p: IconProps) => <Icon {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></Icon>;
+
+export const VolumeX = (p: IconProps) => <Icon {...p}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></Icon>;
+
+export const Music = (p: IconProps) => <Icon {...p}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></Icon>;
+
+export const RotateCcw = (p: IconProps) => <Icon {...p}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></Icon>;
+
+export const Play = (p: IconProps) => <Icon {...p}><polygon points="5 3 19 12 5 21 5 3"/></Icon>;

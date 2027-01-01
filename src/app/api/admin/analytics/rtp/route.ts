@@ -19,7 +19,7 @@ export async function GET() {
   const guard = await requireAdmin();
   if (guard.response) return guard.response;
 
-  const [configs, bets, crashBets, predictionMetrics, predictionTradeCount] = await Promise.all([
+  const [configs, bets, crashBets, predictionSettledBets, predictionSettlements] = await Promise.all([
     prisma.gameConfig.findMany({
       orderBy: { gameSlug: 'asc' },
       select: { gameSlug: true, customConfig: true, theoreticalRTP: true },
@@ -33,8 +33,12 @@ export async function GET() {
       },
     }),
     prisma.crashBet.findMany({ where: { round: { status: 'CRASHED' } }, select: { amount: true, payout: true } }),
-    prisma.predictionMarket.aggregate({ _sum: { volume: true, feeCollected: true } }),
-    prisma.predictionTrade.count(),
+    prisma.predictionBet.aggregate({
+      where: { status: { in: ['WON', 'LOST', 'VOID'] } },
+      _sum: { amount: true, payout: true },
+      _count: { _all: true },
+    }),
+    prisma.predictionSettlement.aggregate({ _sum: { houseFee: true } }),
   ]);
 
   const statsBySlug = new Map<
@@ -69,13 +73,14 @@ export async function GET() {
     }
     statsBySlug.set('crash', stats);
   }
-  const predictionVolume = predictionMetrics._sum.volume ?? 0;
-  const predictionFees = predictionMetrics._sum.feeCollected ?? 0;
+  const predictionVolume = predictionSettledBets._sum.amount ?? 0;
+  const predictionPaidOut = predictionSettledBets._sum.payout ?? 0;
+  const predictionFees = predictionSettlements._sum.houseFee ?? 0;
   if (predictionVolume > 0) {
     statsBySlug.set('prediction', {
       wagered: predictionVolume,
-      paidOut: predictionVolume - predictionFees,
-      rounds: predictionTradeCount,
+      paidOut: predictionPaidOut,
+      rounds: predictionSettledBets._count._all,
       largestWin: 0,
       largestLoss: 0,
     });

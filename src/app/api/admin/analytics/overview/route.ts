@@ -22,7 +22,7 @@ export async function GET() {
     reason: { not: { startsWith: 'poker' } },
   };
 
-  const [wageredAgg, paidOutAgg, compsAgg, sessions, pokerSessions, crashBets, predictionMetrics, predictionTradeCount, outstandingEscrow, availableBankroll] = await Promise.all([
+  const [wageredAgg, paidOutAgg, compsAgg, sessions, pokerSessions, crashBets, predictionBetsAgg, predictionSettlementsAgg, predictionPoolsAgg, outstandingEscrow, availableBankroll] = await Promise.all([
     prisma.creditTransaction.aggregate({
       _sum: { amount: true },
       where: { ...houseLedgerWhere, type: 'BET' },
@@ -46,10 +46,17 @@ export async function GET() {
       select: { outcome: true },
     }),
     prisma.crashBet.findMany({ select: { amount: true, payout: true } }),
-    prisma.predictionMarket.aggregate({
-      _sum: { volume: true, feeCollected: true, collateral: true },
+    prisma.predictionBet.aggregate({
+      _sum: { amount: true, payout: true },
+      _count: { _all: true },
     }),
-    prisma.predictionTrade.count(),
+    prisma.predictionSettlement.aggregate({
+      _sum: { houseFee: true, paidOutTotal: true, refundedTotal: true },
+    }),
+    prisma.predictionPool.aggregate({
+      where: { event: { status: { in: ['OPEN', 'PAUSED', 'CLOSED', 'RESOLVING'] } } },
+      _sum: { totalStaked: true },
+    }),
     RiskEngine.getOutstandingEscrow(),
     RiskEngine.getCasinoBankroll(),
   ]);
@@ -83,10 +90,17 @@ export async function GET() {
     }
     perGameMap.crash = crashStats;
   }
-  const predictionVolume = predictionMetrics._sum.volume ?? 0;
-  const predictionFees = predictionMetrics._sum.feeCollected ?? 0;
-  if (predictionVolume > 0) {
-    perGameMap.prediction = { wagered: predictionVolume, paidOut: predictionVolume - predictionFees, rounds: predictionTradeCount };
+  const predictionVolume = predictionBetsAgg._sum.amount ?? 0;
+  const predictionPaidOut = predictionBetsAgg._sum.payout ?? 0;
+  const predictionFees = predictionSettlementsAgg._sum.houseFee ?? 0;
+  const predictionRounds = predictionBetsAgg._count._all;
+  const predictionCollateralLocked = predictionPoolsAgg._sum.totalStaked ?? 0;
+  if (predictionVolume > 0 || predictionRounds > 0) {
+    perGameMap.prediction = {
+      wagered: predictionVolume,
+      paidOut: predictionPaidOut,
+      rounds: predictionRounds,
+    };
   }
 
   const perGame = Object.entries(perGameMap)
@@ -95,7 +109,7 @@ export async function GET() {
       gameSlug,
       wagered: data.wagered,
       paidOut: data.paidOut,
-      revenue: data.wagered - data.paidOut - (gameSlug === 'prediction' ? 0 : (outstandingEscrow.unsettledWagers[gameSlug as keyof typeof outstandingEscrow.unsettledWagers] ?? 0)),
+      revenue: data.wagered - data.paidOut - (outstandingEscrow.unsettledWagers[gameSlug as keyof typeof outstandingEscrow.unsettledWagers] ?? 0),
       rounds: data.rounds,
     }));
 
@@ -108,7 +122,7 @@ export async function GET() {
     pokerRake,
     predictionTradeVolume: predictionVolume,
     predictionTradingFees: predictionFees,
-    predictionCollateralLocked: predictionMetrics._sum.collateral ?? 0,
+    predictionCollateralLocked,
     unsettledWagers,
     outstandingEscrow,
     availableBankroll,

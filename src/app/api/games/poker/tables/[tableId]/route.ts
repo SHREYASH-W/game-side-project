@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { checkCsrf } from '@/lib/csrf';
-import { requirePlayer } from '@/lib/session-guards';
+import { isAdminRole, requirePlayer } from '@/lib/session-guards';
 import { deletePersistentPokerTable, getPersistentPokerSnapshot } from '@/lib/games/poker/durable-store';
 import { mapPokerRouteError } from '@/lib/games/poker/http';
 
@@ -13,7 +13,7 @@ export async function GET(
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
     const { tableId } = await context.params;
-    const snapshot = await getPersistentPokerSnapshot(tableId, guard.user.id, guard.user.role === 'ADMIN');
+    const snapshot = await getPersistentPokerSnapshot(tableId, guard.user.id, isAdminRole(guard.user.role));
     return NextResponse.json(snapshot);
   } catch (error) {
     return mapPokerRouteError(error);
@@ -31,7 +31,7 @@ export async function DELETE(
     const guard = await requirePlayer();
     if (guard.response) return guard.response;
     const { tableId } = await context.params;
-    await deletePersistentPokerTable(tableId, guard.user.id, guard.user.role === 'ADMIN');
+    await deletePersistentPokerTable(tableId, guard.user.id, isAdminRole(guard.user.role));
     return NextResponse.json({ ok: true, deleted: true });
   } catch (error) {
     return mapPokerRouteError(error);

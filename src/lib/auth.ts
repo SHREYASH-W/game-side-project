@@ -68,34 +68,35 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new InvalidCredentialsError();
         }
 
-        if (user.role === 'ADMIN') {
-          return {
-            id: user.id,
-            username: user.username,
-            role: user.role,
-            status: user.status,
-          };
+        const isAdmin = user.role === 'OWNER' || user.role === 'ADMIN';
+        if (!isAdmin) {
+          switch (user.status) {
+            case 'PENDING':
+              throw new PendingApprovalError();
+            case 'REJECTED':
+              throw new AccountRejectedError();
+            case 'SUSPENDED':
+              throw new AccountSuspendedError();
+            case 'BANNED':
+              throw new AccountBannedError();
+            case 'APPROVED':
+              break;
+            default:
+              throw new InvalidCredentialsError();
+          }
         }
 
-        switch (user.status) {
-          case 'PENDING':
-            throw new PendingApprovalError();
-          case 'REJECTED':
-            throw new AccountRejectedError();
-          case 'SUSPENDED':
-            throw new AccountSuspendedError();
-          case 'BANNED':
-            throw new AccountBannedError();
-          case 'APPROVED':
-            return {
-              id: user.id,
-              username: user.username,
-              role: user.role,
-              status: user.status,
-            };
-          default:
-            throw new InvalidCredentialsError();
-        }
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: new Date() },
+        });
+
+        return {
+          id: user.id,
+          username: user.username,
+          role: user.role,
+          status: user.status,
+        };
       },
     }),
   ],

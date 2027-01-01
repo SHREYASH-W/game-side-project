@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 
-import { Coins, DollarSign, Gift, LayoutDashboard, Receipt, ShieldCheck, User, X } from '@/components/ui/Icons';
+import { Coins, DollarSign, Gift, LayoutDashboard, Receipt, ShieldCheck, User, Volume2, VolumeX, X } from '@/components/ui/Icons';
 
 interface MobileDrawerProps {
   open: boolean;
@@ -15,6 +15,8 @@ interface MobileDrawerProps {
   isAdmin?: boolean;
   balance?: number;
   username?: string;
+  soundMuted?: boolean;
+  onOpenSoundSettings?: () => void;
 }
 
 interface NavRow {
@@ -30,7 +32,16 @@ const ACCOUNT_LINKS: NavRow[] = [
   { href: '/transactions', label: 'Transaction history', Icon: Receipt },
 ];
 
-export function MobileDrawer({ open, onClose, nav, isAdmin = false, balance, username }: MobileDrawerProps) {
+export function MobileDrawer({
+  open,
+  onClose,
+  nav,
+  isAdmin = false,
+  balance,
+  username,
+  soundMuted = false,
+  onOpenSoundSettings,
+}: MobileDrawerProps) {
   const pathname = usePathname();
 
   const isActive = (href: string) =>
@@ -169,7 +180,24 @@ export function MobileDrawer({ open, onClose, nav, isAdmin = false, balance, use
               {accountRows.length > 0 && (
                 <nav aria-label="Account navigation" className="mt-6 border-t border-[color:var(--border)] pt-5">
                   <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[color:var(--text-muted)]">Your account</p>
-                  <div className="space-y-1">{accountRows.map(renderLink)}</div>
+                  <div className="space-y-1">
+                    {accountRows.map(renderLink)}
+                    {onOpenSoundSettings && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenSoundSettings();
+                        }}
+                        className="group flex w-full items-center gap-3 rounded-xl border border-transparent px-3.5 py-3 text-left text-sm font-medium text-[color:var(--text-muted)] transition-all duration-200 hover:border-[color:var(--border)] hover:bg-[rgb(var(--surface-rgb)/0.7)] hover:text-[color:var(--text)]"
+                      >
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgb(var(--surface-rgb)/0.72)] text-[color:var(--text-muted)] group-hover:text-[color:var(--accent)]">
+                          {soundMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">Sound settings</span>
+                      </button>
+                    )}
+                  </div>
                 </nav>
               )}
             </div>

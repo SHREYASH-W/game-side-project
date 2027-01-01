@@ -1,611 +1,1332 @@
-import { randomUUID } from 'crypto';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient, PredictionAdminAction, PredictionBet, PredictionEvent, PredictionPool, PredictionSettlement } from '@prisma/client';
 
 import { CreditService } from '@/lib/credits';
-import { predictionConfigSchema } from '@/lib/games/config';
-import { marketImpliedProbability, buyOrderReservation, ordersCross, restingPrice, tradeFee, tradeNotional, voidRefundPerContract, type PredictionOrderType, type PredictionSide } from '@/lib/games/prediction';
+import { predictionConfigSchema, type PredictionConfig } from '@/lib/games/config';
+import {
+  calculateSettlement,
+  computePoolBreakdown,
+  estimateStakePayout,
+  isValidCommissionRate,
+  sideMultiplier,
+  type PredictionSide,
+  type SettlementCalculation,
+} from '@/lib/games/prediction';
 import { prisma } from '@/lib/prisma';
 
-const COMPLETE_SET_COLLATERAL = 100;
 type Db = PrismaClient | Prisma.TransactionClient;
 
 export class PredictionError extends Error {
-  constructor(message: string, public readonly status = 400) {
+  constructor(
+    message: string,
+    public readonly status = 400,
+    public readonly code = 'prediction_error',
+  ) {
     super(message);
     this.name = 'PredictionError';
   }
 }
 
-async function lockMarket(tx: Prisma.TransactionClient, marketId: string) {
-  await tx.$queryRaw`SELECT "id" FROM "PredictionMarket" WHERE "id" = ${marketId} FOR UPDATE`;
-  const market = await tx.predictionMarket.findUnique({ where: { id: marketId } });
-  if (!market) throw new PredictionError('Market not found.', 404);
-  return market;
+// ---------------------------------------------------------------------------
+// Config helpers
+// ---------------------------------------------------------------------------
+
+export interface EffectivePredictionConfig {
+  isEnabled: boolean;
+  commissionRate: number;
+  categories: string[];
+  defaultMinBet: number;
+  defaultMaxBet: number;
 }
 
-async function advanceMarket(tx: Prisma.TransactionClient, marketId: string) {
-  const market = await lockMarket(tx, marketId);
-  if (market.status === 'OPEN' && new Date() >= market.closesAt) {
-    return tx.predictionMarket.update({ where: { id: marketId }, data: { status: 'CLOSED' } });
+function readConfig(row: { customConfig: unknown; minBet?: number | null; maxBet?: number | null } | null): {
+  parsed: PredictionConfig;
+  globalMinBet: number;
+  globalMaxBet: number;
+} {
+  let parsed: PredictionConfig = predictionConfigSchema.parse({});
+  if (row) {
+    const safe = predictionConfigSchema.safeParse(row.customConfig ?? {});
+    parsed = safe.success ? safe.data : predictionConfigSchema.parse({});
   }
-  return market;
-}
-
-function feeBufferPerContract(price: number, rate: number) {
-  return Math.ceil(price * rate);
-}
-
-async function assertCanTrade(tx: Prisma.TransactionClient, marketId: string, userId: string) {
-  const market = await advanceMarket(tx, marketId);
-  const gameConfig = await tx.gameConfig.findUnique({ where: { gameSlug: 'prediction' }, select: { isEnabled: true } });
-  if (!gameConfig?.isEnabled) throw new PredictionError('Prediction Exchange is disabled.', 403);
-  if (market.status !== 'OPEN' || new Date() >= market.closesAt) {
-    throw new PredictionError('This market is not accepting trades.', 409);
-  }
-  if (market.creatorId === userId || market.resolverId === userId || market.approvedById === userId) {
-    throw new PredictionError('Market creators and resolution participants cannot trade this market.', 403);
-  }
-  return market;
-}
-
-async function assertCanRedeem(tx: Prisma.TransactionClient, marketId: string, userId: string) {
-  const market = await advanceMarket(tx, marketId);
-  if (market.status !== 'OPEN' || new Date() >= market.closesAt) {
-    throw new PredictionError('Complete sets can only be redeemed before the market closes.', 409);
-  }
-  if (market.creatorId === userId || market.resolverId === userId || market.approvedById === userId) {
-    throw new PredictionError('Market creators and resolution participants cannot trade this market.', 403);
-  }
-  return market;
-}
-
-export async function createMarket(input: {
-  creatorId: string;
-  question: string;
-  description: string;
-  category: string;
-  resolutionSource: string;
-  resolutionCriteria: string;
-  closesAt: Date;
-  resolutionDeadline: Date;
-  outcomes: string[];
-}) {
-  if (input.closesAt <= new Date()) throw new PredictionError('Market close time must be in the future.');
-  if (input.resolutionDeadline <= input.closesAt) throw new PredictionError('Resolution deadline must be after market close.');
-  const labels = input.outcomes.map((value) => value.trim());
-  if (labels.length < 2 || labels.length > 10 || labels.some((label) => !label) || new Set(labels.map((label) => label.toLowerCase())).size !== labels.length) {
-    throw new PredictionError('Provide 2–10 distinct, non-empty outcomes.');
-  }
-
-  const id = `pm_${randomUUID()}`;
-  return prisma.predictionMarket.create({
-    data: {
-      id,
-      question: input.question.trim(),
-      description: input.description.trim(),
-      category: input.category,
-      status: 'DRAFT',
-      resolutionSource: input.resolutionSource.trim(),
-      resolutionCriteria: input.resolutionCriteria.trim(),
-      closesAt: input.closesAt,
-      resolutionDeadline: input.resolutionDeadline,
-      creatorId: input.creatorId,
-      outcomes: { create: labels.map((label, sortOrder) => ({ id: `out_${randomUUID()}`, label, sortOrder })) },
-    },
-    include: { outcomes: { orderBy: { sortOrder: 'asc' } } },
-  });
-}
-
-export async function publishMarket(marketId: string) {
-  return prisma.$transaction(async (tx) => {
-    const market = await lockMarket(tx, marketId);
-    if (market.status !== 'DRAFT') throw new PredictionError('Only a draft market can be published.', 409);
-    if (market.closesAt <= new Date()) throw new PredictionError('Market close time must be in the future.');
-    return tx.predictionMarket.update({ where: { id: marketId }, data: { status: 'OPEN', opensAt: new Date() } });
-  });
-}
-
-export async function listMarkets() {
-  await prisma.predictionMarket.updateMany({
-    where: { status: 'OPEN', closesAt: { lte: new Date() } },
-    data: { status: 'CLOSED' },
-  });
-  const rows = await prisma.predictionMarket.findMany({
-    where: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED', 'SETTLED', 'VOID'] } },
-    orderBy: [{ status: 'asc' }, { closesAt: 'asc' }],
-    include: {
-      outcomes: { orderBy: { sortOrder: 'asc' } },
-      orders: { where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 300 },
-      trades: { orderBy: { createdAt: 'desc' }, take: 100 },
-    },
-  });
-
-  return rows.map((market) => ({
-    id: market.id,
-    question: market.question,
-    description: market.description,
-    category: market.category,
-    status: market.status,
-    closesAt: market.closesAt.toISOString(),
-    collateral: market.collateral,
-    outcomes: market.outcomes.map((outcome) => {
-      const book = market.orders.filter((order) => order.outcomeId === outcome.id);
-      const bid = book.filter((order) => order.side === 'BUY').sort((a, b) => b.limitPrice - a.limitPrice || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))[0]?.limitPrice ?? null;
-      const ask = book.filter((order) => order.side === 'SELL').sort((a, b) => a.limitPrice - b.limitPrice || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))[0]?.limitPrice ?? null;
-      const last = market.trades.find((trade) => trade.outcomeId === outcome.id)?.price ?? null;
-      return { id: outcome.id, label: outcome.label, probability: marketImpliedProbability({ lastPrice: last, bestBid: bid, bestAsk: ask }) };
-    }),
-    volume: market.volume,
-  }));
-}
-
-export async function getMarketState(marketId: string, userId: string) {
-  const market = await prisma.$transaction((tx) => advanceMarket(tx, marketId));
-  if (market.status === 'DRAFT') throw new PredictionError('Market not found.', 404);
-
-  const [fullMarket, orders, trades, positions, balance] = await Promise.all([
-    prisma.predictionMarket.findUnique({ where: { id: marketId }, include: { outcomes: { orderBy: { sortOrder: 'asc' } } } }),
-    prisma.predictionOrder.findMany({ where: { marketId, status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 1000 }),
-    prisma.predictionTrade.findMany({ where: { marketId }, orderBy: { createdAt: 'desc' }, take: 40, include: { outcome: { select: { label: true } }, buyer: { select: { username: true } }, seller: { select: { username: true } } } }),
-    prisma.predictionPosition.findMany({ where: { marketId, userId }, include: { outcome: { select: { label: true } } } }),
-    prisma.creditBalance.findUnique({ where: { userId }, select: { balance: true } }),
-  ]);
-  if (!fullMarket) throw new PredictionError('Market not found.', 404);
-
-  const configRow = await prisma.gameConfig.findUnique({ where: { gameSlug: 'prediction' }, select: { customConfig: true, isEnabled: true } });
-  const config = predictionConfigSchema.parse(configRow?.customConfig ?? {});
-  const books = fullMarket.outcomes.map((outcome) => {
-    const rows = orders.filter((order) => order.outcomeId === outcome.id);
-    const bids = rows.filter((order) => order.side === 'BUY').sort((a, b) => b.limitPrice - a.limitPrice || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
-    const asks = rows.filter((order) => order.side === 'SELL').sort((a, b) => a.limitPrice - b.limitPrice || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id));
-    const lastPrice = trades.find((trade) => trade.outcomeId === outcome.id)?.price ?? null;
-    return {
-      id: outcome.id,
-      label: outcome.label,
-      probability: marketImpliedProbability({ lastPrice, bestBid: bids[0]?.limitPrice ?? null, bestAsk: asks[0]?.limitPrice ?? null }),
-      bids: bids.slice(0, 8).map((order) => ({ price: order.limitPrice, quantity: order.remaining })),
-      asks: asks.slice(0, 8).map((order) => ({ price: order.limitPrice, quantity: order.remaining })),
-    };
-  });
-
   return {
-    balance: balance?.balance ?? 0,
-    market: {
-      id: fullMarket.id,
-      question: fullMarket.question,
-      description: fullMarket.description,
-      category: fullMarket.category,
-      status: fullMarket.status,
-      isEnabled: Boolean(configRow?.isEnabled),
-      resolutionSource: fullMarket.resolutionSource,
-      resolutionCriteria: fullMarket.resolutionCriteria,
-      resolutionEvidence: fullMarket.resolutionEvidence,
-      opensAt: fullMarket.opensAt?.toISOString() ?? null,
-      closesAt: fullMarket.closesAt.toISOString(),
-      resolutionDeadline: fullMarket.resolutionDeadline.toISOString(),
-      disputeEndsAt: fullMarket.disputeEndsAt?.toISOString() ?? null,
-      collateral: fullMarket.collateral,
-      tradingFeeRate: config.tradingFeeRate,
-      minPrice: config.minPrice,
-      maxPrice: config.maxPrice,
-      outcomes: books,
-    },
-    positions: positions.map((position) => ({
-      outcomeId: position.outcomeId,
-      outcome: position.outcome.label,
-      quantity: position.quantity,
-      reservedQuantity: position.reservedQuantity,
-      availableQuantity: position.quantity - position.reservedQuantity,
-      potentialValue: position.quantity * 100,
-    })),
-    orders: orders.filter((order) => order.userId === userId).map((order) => ({
-      id: order.id,
-      outcomeId: order.outcomeId,
-      side: order.side,
-      orderType: order.orderType,
-      limitPrice: order.limitPrice,
-      quantity: order.quantity,
-      remaining: order.remaining,
-      reservedGold: order.reservedGold,
-      createdAt: order.createdAt.toISOString(),
-    })),
-    recentTrades: trades.map((trade) => ({
-      id: trade.id,
-      outcome: trade.outcome.label,
-      price: trade.price,
-      quantity: trade.quantity,
-      fee: trade.fee,
-      buyer: trade.buyer.username,
-      seller: trade.seller.username,
-      createdAt: trade.createdAt.toISOString(),
-    })),
-    volume: fullMarket.volume,
+    parsed,
+    globalMinBet: row?.minBet && row.minBet > 0 ? row.minBet : 1,
+    globalMaxBet: row?.maxBet && row.maxBet > 0 ? row.maxBet : 10000,
   };
 }
 
-export async function mintCompleteSets(input: { marketId: string; userId: string; quantity: number; idempotencyKey: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await assertCanTrade(tx, input.marketId, input.userId);
-    if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) throw new PredictionError('Choose 1–10,000 complete sets.');
-    const actionKey = `prediction:mint:${input.idempotencyKey}`;
-    if (await tx.predictionAction.findUnique({ where: { idempotencyKey: actionKey } })) throw new PredictionError('This mint request was already processed.', 409);
-    const outcomes = await tx.predictionOutcome.findMany({ where: { marketId: market.id } });
-    const debit = await CreditService.adjustInTransaction(tx, {
-      userId: input.userId,
-      amount: -(input.quantity * COMPLETE_SET_COLLATERAL),
-      type: 'BET',
-      reason: `prediction:${market.id}:complete-set-mint`,
-      idempotencyKey: actionKey,
-    });
-    if (debit.duplicate) throw new PredictionError('This mint request was already processed.', 409);
-    for (const outcome of outcomes) {
-      await tx.predictionPosition.upsert({
-        where: { outcomeId_userId: { outcomeId: outcome.id, userId: input.userId } },
-        create: { marketId: market.id, outcomeId: outcome.id, userId: input.userId, quantity: input.quantity },
-        update: { quantity: { increment: input.quantity } },
-      });
-    }
-    await tx.predictionMarket.update({ where: { id: market.id }, data: { collateral: { increment: input.quantity * COMPLETE_SET_COLLATERAL } } });
-    await tx.predictionAction.create({ data: { marketId: market.id, userId: input.userId, action: 'MINT', quantity: input.quantity, idempotencyKey: actionKey } });
-    return { balance: debit.newBalance, quantity: input.quantity, collateralLocked: input.quantity * COMPLETE_SET_COLLATERAL };
+export async function getEffectivePredictionConfig(db: Db = prisma): Promise<EffectivePredictionConfig> {
+  const row = await db.gameConfig.findUnique({
+    where: { gameSlug: 'prediction' },
+    select: { customConfig: true, minBet: true, maxBet: true, isEnabled: true },
   });
+  const { parsed, globalMinBet, globalMaxBet } = readConfig(row);
+  return {
+    isEnabled: Boolean(row?.isEnabled),
+    commissionRate: parsed.commissionRate,
+    categories: parsed.categories,
+    defaultMinBet: globalMinBet,
+    defaultMaxBet: globalMaxBet,
+  };
 }
 
-export async function redeemCompleteSets(input: { marketId: string; userId: string; quantity: number; idempotencyKey: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await assertCanRedeem(tx, input.marketId, input.userId);
-    if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || input.quantity > 10000) throw new PredictionError('Choose 1–10,000 complete sets.');
-    const actionKey = `prediction:redeem:${input.idempotencyKey}`;
-    if (await tx.predictionAction.findUnique({ where: { idempotencyKey: actionKey } })) throw new PredictionError('This redeem request was already processed.', 409);
-    const outcomes = await tx.predictionOutcome.findMany({ where: { marketId: market.id } });
-    const positions = await tx.predictionPosition.findMany({ where: { marketId: market.id, userId: input.userId, outcomeId: { in: outcomes.map((outcome) => outcome.id) } } });
-    if (positions.length !== outcomes.length || positions.some((position) => position.quantity - position.reservedQuantity < input.quantity)) {
-      throw new PredictionError('A complete set requires one available contract for every outcome.');
-    }
-    for (const position of positions) {
-      await tx.predictionPosition.update({ where: { id: position.id }, data: { quantity: { decrement: input.quantity } } });
-    }
-    const refund = input.quantity * COMPLETE_SET_COLLATERAL;
-    const credit = await CreditService.adjustInTransaction(tx, {
-      userId: input.userId,
-      amount: refund,
-      type: 'WIN',
-      bypassMaximum: true,
-      reason: `prediction:${market.id}:complete-set-redeem`,
-      idempotencyKey: actionKey,
-    });
-    await tx.predictionMarket.update({ where: { id: market.id }, data: { collateral: { decrement: refund } } });
-    await tx.predictionAction.create({ data: { marketId: market.id, userId: input.userId, action: 'REDEEM', quantity: input.quantity, idempotencyKey: actionKey } });
-    return { balance: credit.newBalance, quantity: input.quantity, collateralReleased: refund };
-  });
-}
+// ---------------------------------------------------------------------------
+// Validation helpers
+// ---------------------------------------------------------------------------
 
-export async function placePredictionOrder(input: {
-  marketId: string;
-  outcomeId: string;
-  userId: string;
-  side: PredictionSide;
-  orderType: PredictionOrderType;
-  price: number;
-  quantity: number;
-  idempotencyKey: string;
-}) {
-  return prisma.$transaction(async (tx) => {
-    const market = await assertCanTrade(tx, input.marketId, input.userId);
-    const outcome = await tx.predictionOutcome.findFirst({ where: { id: input.outcomeId, marketId: market.id } });
-    if (!outcome) throw new PredictionError('Outcome not found.', 404);
-    const configRow = await tx.gameConfig.findUnique({ where: { gameSlug: 'prediction' } });
-    const config = predictionConfigSchema.parse(configRow?.customConfig ?? {});
-    if (!Number.isSafeInteger(input.quantity) || input.quantity < 1 || input.quantity > config.maxOrderSize) throw new PredictionError(`Quantity must be 1–${config.maxOrderSize}.`);
-    const price = input.orderType === 'MARKET'
-      ? (input.side === 'BUY' ? Math.floor(config.maxPrice * 100) : Math.ceil(config.minPrice * 100))
-      : input.price;
-    if (input.orderType === 'LIMIT' && (!Number.isSafeInteger(price) || price < config.minPrice * 100 || price > config.maxPrice * 100)) throw new PredictionError(`Price must be between ${config.minPrice * 100} and ${config.maxPrice * 100}.`);
-    const key = `prediction:order:${input.idempotencyKey}`;
-    if (await tx.predictionOrder.findUnique({ where: { idempotencyKey: key } })) throw new PredictionError('This order request was already processed.', 409);
-
-    const ownCross = await tx.predictionOrder.findFirst({
-      where: {
-        marketId: market.id,
-        outcomeId: outcome.id,
-        userId: input.userId,
-        side: input.side === 'BUY' ? 'SELL' : 'BUY',
-        status: 'OPEN',
-        ...(input.side === 'BUY' ? { limitPrice: { lte: price } } : { limitPrice: { gte: price } }),
-      },
-    });
-    if (ownCross) throw new PredictionError('Your order would trade against your own resting order. Cancel or reprice it first.');
-
-    const reservation = input.side === 'BUY' ? buyOrderReservation(price, input.quantity, config.tradingFeeRate) : 0;
-    if (input.side === 'BUY') {
-      const debit = await CreditService.adjustInTransaction(tx, {
-        userId: input.userId,
-        amount: -reservation,
-        type: 'BET',
-        reason: `prediction:${market.id}:order-reserve`,
-        idempotencyKey: key,
-      });
-      if (debit.duplicate) throw new PredictionError('This order request was already processed.', 409);
-    } else {
-      const position = await tx.predictionPosition.findUnique({ where: { outcomeId_userId: { outcomeId: outcome.id, userId: input.userId } } });
-      if (!position || position.quantity - position.reservedQuantity < input.quantity) throw new PredictionError('You must own and reserve the shares before selling them.');
-      await tx.predictionPosition.update({ where: { id: position.id }, data: { reservedQuantity: { increment: input.quantity } } });
-    }
-
-    const order = await tx.predictionOrder.create({
-      data: {
-        id: `po_${randomUUID()}`,
-        marketId: market.id,
-        outcomeId: outcome.id,
-        userId: input.userId,
-        side: input.side,
-        orderType: input.orderType,
-        limitPrice: price,
-        feeRate: config.tradingFeeRate,
-        quantity: input.quantity,
-        remaining: input.quantity,
-        reservedGold: reservation,
-        idempotencyKey: key,
-      },
-    });
-
-    const oppositeSide = input.side === 'BUY' ? 'SELL' : 'BUY';
-    const candidates = await tx.predictionOrder.findMany({
-      where: {
-        marketId: market.id,
-        outcomeId: outcome.id,
-        side: oppositeSide,
-        status: 'OPEN',
-        id: { not: order.id },
-        userId: { not: input.userId },
-        ...(input.side === 'BUY' ? { limitPrice: { lte: price } } : { limitPrice: { gte: price } }),
-      },
-      orderBy: input.side === 'BUY'
-        ? [{ limitPrice: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }]
-        : [{ limitPrice: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
-    });
-
-    let current = order;
-    let matchedQuantity = 0;
-    for (const candidate of candidates) {
-      if (current.remaining <= 0) break;
-      const resting = await tx.predictionOrder.findUnique({ where: { id: candidate.id } });
-      current = (await tx.predictionOrder.findUnique({ where: { id: order.id } }))!;
-      if (!resting || resting.status !== 'OPEN' || current.remaining <= 0) continue;
-      const buyOrder = current.side === 'BUY' ? current : resting;
-      const sellOrder = current.side === 'SELL' ? current : resting;
-      if (!ordersCross(buyOrder.limitPrice, sellOrder.limitPrice)) continue;
-      const quantity = Math.min(current.remaining, resting.remaining);
-      const priceAtFill = restingPrice(buyOrder.limitPrice, sellOrder.limitPrice, resting.side as PredictionSide);
-      const notional = tradeNotional(priceAtFill, quantity);
-      const fee = tradeFee(notional, buyOrder.feeRate);
-      const buyerRemaining = buyOrder.remaining - quantity;
-      const buyReserveAfter = buyerRemaining * (buyOrder.limitPrice + feeBufferPerContract(buyOrder.limitPrice, buyOrder.feeRate));
-      const reserveRelease = buyOrder.reservedGold - notional - fee - buyReserveAfter;
-      if (reserveRelease < 0) throw new PredictionError('Order reserve reconciliation failed.', 500);
-
-      const tradeId = `pt_${randomUUID()}`;
-      await CreditService.adjustInTransaction(tx, {
-        userId: sellOrder.userId,
-        amount: notional,
-        type: 'WIN',
-        bypassMaximum: true,
-        reason: `prediction:${market.id}:trade-sale`,
-        idempotencyKey: `prediction:trade-sale:${tradeId}`,
-      });
-      if (reserveRelease > 0) {
-        await CreditService.adjustInTransaction(tx, {
-          userId: buyOrder.userId,
-          amount: reserveRelease,
-          type: 'WIN',
-          bypassMaximum: true,
-          reason: `prediction:${market.id}:price-improvement`,
-          idempotencyKey: `prediction:price-improvement:${tradeId}`,
-        });
-      }
-
-      const sellerPosition = await tx.predictionPosition.findUnique({ where: { outcomeId_userId: { outcomeId: outcome.id, userId: sellOrder.userId } } });
-      if (!sellerPosition || sellerPosition.quantity < quantity || sellerPosition.reservedQuantity < quantity) throw new PredictionError('Reserved sell shares are unavailable.', 500);
-      await tx.predictionPosition.update({ where: { id: sellerPosition.id }, data: { quantity: { decrement: quantity }, reservedQuantity: { decrement: quantity } } });
-      await tx.predictionPosition.upsert({
-        where: { outcomeId_userId: { outcomeId: outcome.id, userId: buyOrder.userId } },
-        create: { marketId: market.id, outcomeId: outcome.id, userId: buyOrder.userId, quantity },
-        update: { quantity: { increment: quantity } },
-      });
-
-      const sellRemaining = sellOrder.remaining - quantity;
-      await tx.predictionOrder.update({ where: { id: sellOrder.id }, data: { remaining: sellRemaining, status: sellRemaining === 0 ? 'FILLED' : 'OPEN' } });
-      await tx.predictionOrder.update({ where: { id: buyOrder.id }, data: { remaining: buyerRemaining, reservedGold: buyReserveAfter, status: buyerRemaining === 0 ? 'FILLED' : 'OPEN' } });
-      await tx.predictionTrade.create({
-        data: {
-          id: tradeId,
-          marketId: market.id,
-          outcomeId: outcome.id,
-          buyOrderId: buyOrder.id,
-          sellOrderId: sellOrder.id,
-          buyerId: buyOrder.userId,
-          sellerId: sellOrder.userId,
-          price: priceAtFill,
-          quantity,
-          fee,
-        },
-      });
-      await tx.predictionMarket.update({
-        where: { id: market.id },
-        data: { volume: { increment: notional }, feeCollected: { increment: fee } },
-      });
-      matchedQuantity += quantity;
-    }
-
-    current = (await tx.predictionOrder.findUnique({ where: { id: order.id } }))!;
-    if (current.orderType === 'MARKET' && current.remaining > 0) {
-      if (current.side === 'BUY' && current.reservedGold > 0) {
-        await CreditService.adjustInTransaction(tx, {
-          userId: current.userId,
-          amount: current.reservedGold,
-          type: 'WIN',
-          bypassMaximum: true,
-          reason: `prediction:${market.id}:unfilled-market-order`,
-          idempotencyKey: `prediction:market-refund:${current.id}`,
-        });
-      }
-      if (current.side === 'SELL') {
-        await tx.predictionPosition.update({
-          where: { outcomeId_userId: { outcomeId: current.outcomeId, userId: current.userId } },
-          data: { reservedQuantity: { decrement: current.remaining } },
-        });
-      }
-      current = await tx.predictionOrder.update({ where: { id: current.id }, data: { remaining: 0, reservedGold: 0, status: current.remaining === 0 ? 'FILLED' : 'CANCELLED' } });
-    }
-
-    const balance = await tx.creditBalance.findUnique({ where: { userId: input.userId }, select: { balance: true } });
-    return { orderId: order.id, matchedQuantity, remaining: current.remaining, status: current.status, balance: balance?.balance ?? 0 };
-  });
-}
-
-export async function cancelPredictionOrder(input: { marketId: string; userId: string; orderId: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await lockMarket(tx, input.marketId);
-    const order = await tx.predictionOrder.findUnique({ where: { id: input.orderId } });
-    if (!order || order.marketId !== market.id || order.userId !== input.userId) throw new PredictionError('Order not found.', 404);
-    if (order.status !== 'OPEN') throw new PredictionError('Order is no longer open.', 409);
-    if (order.side === 'BUY' && order.reservedGold > 0) {
-      await CreditService.adjustInTransaction(tx, {
-        userId: order.userId,
-        amount: order.reservedGold,
-        type: 'WIN',
-        bypassMaximum: true,
-        reason: `prediction:${market.id}:order-cancel-refund`,
-        idempotencyKey: `prediction:cancel-refund:${order.id}`,
-      });
-    } else if (order.side === 'SELL' && order.remaining > 0) {
-      await tx.predictionPosition.update({
-        where: { outcomeId_userId: { outcomeId: order.outcomeId, userId: order.userId } },
-        data: { reservedQuantity: { decrement: order.remaining } },
-      });
-    }
-    const cancelled = await tx.predictionOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED', remaining: 0, reservedGold: 0 } });
-    const balance = await tx.creditBalance.findUnique({ where: { userId: input.userId }, select: { balance: true } });
-    return { order: cancelled, balance: balance?.balance ?? 0 };
-  });
-}
-
-async function cancelAllMarketOrders(tx: Prisma.TransactionClient, marketId: string) {
-  const orders = await tx.predictionOrder.findMany({ where: { marketId, status: 'OPEN' }, orderBy: { userId: 'asc' } });
-  for (const order of orders) {
-    if (order.side === 'BUY' && order.reservedGold > 0) {
-      await CreditService.adjustInTransaction(tx, {
-        userId: order.userId,
-        amount: order.reservedGold,
-        type: 'WIN',
-        bypassMaximum: true,
-        reason: `prediction:${marketId}:resolution-order-refund`,
-        idempotencyKey: `prediction:resolution-refund:${order.id}`,
-      });
-    } else if (order.side === 'SELL' && order.remaining > 0) {
-      await tx.predictionPosition.update({
-        where: { outcomeId_userId: { outcomeId: order.outcomeId, userId: order.userId } },
-        data: { reservedQuantity: { decrement: order.remaining } },
-      });
-    }
-    await tx.predictionOrder.update({ where: { id: order.id }, data: { status: 'CANCELLED', remaining: 0, reservedGold: 0 } });
+function assertDateOrder(opensAt: Date, closesAt: Date, resolutionDeadline: Date): void {
+  if (Number.isNaN(opensAt.getTime()) || Number.isNaN(closesAt.getTime()) || Number.isNaN(resolutionDeadline.getTime())) {
+    throw new PredictionError('Opening, closing and resolution deadlines must be valid dates.');
+  }
+  if (opensAt >= closesAt) {
+    throw new PredictionError('Opening deadline must be before the closing deadline.');
+  }
+  if (closesAt >= resolutionDeadline) {
+    throw new PredictionError('Resolution deadline must be after the closing deadline.');
   }
 }
 
-export async function proposeMarketResolution(input: { marketId: string; adminId: string; outcomeId: string | null; isVoid: boolean; evidence: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await lockMarket(tx, input.marketId);
-    if (market.creatorId === input.adminId) throw new PredictionError('The market creator cannot resolve their own market.', 403);
-    if (market.status !== 'CLOSED' && market.status !== 'DISPUTED') throw new PredictionError('Only a closed or disputed market can be resolved.', 409);
-    if (new Date() > market.resolutionDeadline && !input.isVoid) throw new PredictionError('The resolution deadline passed; the market must be voided.', 409);
-    if (input.evidence.trim().length < 8 || input.evidence.trim().length > 2000) throw new PredictionError('Provide verifiable resolution evidence.');
-    if (!input.isVoid) {
-      const outcome = await tx.predictionOutcome.findFirst({ where: { id: input.outcomeId ?? '', marketId: market.id } });
-      if (!outcome) throw new PredictionError('Select a valid outcome.');
-    } else if (input.outcomeId !== null) {
-      throw new PredictionError('Void resolution must not specify a winning outcome.');
+export interface EventLimits {
+  minBet: number | null;
+  maxBet: number | null;
+  maxTotalStakePerUser: number | null;
+  maxTotalPool: number | null;
+}
+
+function validateLimits(limits: EventLimits, globalMinBet: number, globalMaxBet: number): void {
+  const positiveOrNull = (value: number | null, label: string) => {
+    if (value === null || value === undefined) return;
+    if (!Number.isSafeInteger(value) || value <= 0) {
+      throw new PredictionError(`${label} must be a positive whole number of gold.`);
     }
-    await cancelAllMarketOrders(tx, market.id);
-    return tx.predictionMarket.update({
-      where: { id: market.id },
+  };
+  positiveOrNull(limits.minBet, 'Minimum bet');
+  positiveOrNull(limits.maxBet, 'Maximum bet');
+  positiveOrNull(limits.maxTotalStakePerUser, 'Per-player maximum');
+  positiveOrNull(limits.maxTotalPool, 'Maximum total pool');
+
+  const effectiveMin = limits.minBet ?? globalMinBet;
+  const effectiveMax = limits.maxBet ?? globalMaxBet;
+  if (effectiveMin > effectiveMax) {
+    throw new PredictionError('Minimum bet cannot exceed the maximum bet.');
+  }
+  if (
+    limits.maxTotalPool !== null &&
+    limits.maxTotalStakePerUser !== null &&
+    limits.maxTotalStakePerUser > limits.maxTotalPool
+  ) {
+    throw new PredictionError('Per-player maximum cannot exceed the maximum total pool.');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Serialization helpers
+// ---------------------------------------------------------------------------
+
+function poolAmount(pools: Pick<PredictionPool, 'side' | 'totalStaked'>[], side: PredictionSide): number {
+  return pools.find((pool) => pool.side === side)?.totalStaked ?? 0;
+}
+
+function poolBetCount(pools: Pick<PredictionPool, 'side' | 'betCount'>[], side: PredictionSide): number {
+  return pools.find((pool) => pool.side === side)?.betCount ?? 0;
+}
+
+function serializePools(pools: Pick<PredictionPool, 'side' | 'totalStaked' | 'betCount'>[]) {
+  const yes = poolAmount(pools, 'YES');
+  const no = poolAmount(pools, 'NO');
+  return {
+    yes,
+    no,
+    total: yes + no,
+    betCount: poolBetCount(pools, 'YES') + poolBetCount(pools, 'NO'),
+  };
+}
+
+function serializeSettlement(settlement: PredictionSettlement) {
+  return {
+    id: settlement.id,
+    eventId: settlement.eventId,
+    outcome: settlement.outcome,
+    refunded: settlement.refunded,
+    totalPool: settlement.totalPool,
+    houseFee: settlement.houseFee,
+    distributablePool: settlement.distributablePool,
+    totalWinningStake: settlement.totalWinningStake,
+    paidOutTotal: settlement.paidOutTotal,
+    refundedTotal: settlement.refundedTotal,
+    commissionRate: settlement.commissionRate,
+    notes: settlement.notes,
+    settledById: settlement.settledById,
+    createdAt: settlement.createdAt.toISOString(),
+  };
+}
+
+function serializeBet(bet: PredictionBet) {
+  return {
+    id: bet.id,
+    eventId: bet.eventId,
+    userId: bet.userId,
+    side: bet.side,
+    amount: bet.amount,
+    status: bet.status,
+    payout: bet.payout,
+    createdAt: bet.createdAt.toISOString(),
+    settledAt: bet.settledAt?.toISOString() ?? null,
+  };
+}
+
+function serializeEventCore(
+  event: PredictionEvent,
+  pools: Pick<PredictionPool, 'side' | 'totalStaked' | 'betCount'>[],
+  settlement: PredictionSettlement | null,
+  effective: EffectivePredictionConfig,
+) {
+  const poolSummary = serializePools(pools);
+  const breakdown = computePoolBreakdown(poolSummary.yes, poolSummary.no, event.commissionRate);
+  const yesMultiplier = sideMultiplier(poolSummary.yes, breakdown.distributablePool);
+  const noMultiplier = sideMultiplier(poolSummary.no, breakdown.distributablePool);
+
+  return {
+    id: event.id,
+    title: event.title,
+    description: event.description,
+    category: event.category,
+    status: event.status,
+    yesCriteria: event.yesCriteria,
+    noCriteria: event.noCriteria,
+    resolutionSource: event.resolutionSource,
+    opensAt: event.opensAt.toISOString(),
+    closesAt: event.closesAt.toISOString(),
+    resolutionDeadline: event.resolutionDeadline.toISOString(),
+    commissionRate: event.commissionRate,
+    eventMinBet: event.minBet,
+    eventMaxBet: event.maxBet,
+    minBet: event.minBet ?? effective.defaultMinBet,
+    maxBet: event.maxBet ?? effective.defaultMaxBet,
+    maxTotalStakePerUser: event.maxTotalStakePerUser,
+    maxTotalPool: event.maxTotalPool,
+    winningSide: event.winningSide,
+    resolutionNotes: event.resolutionNotes,
+    voidReason: event.voidReason,
+    createdById: event.createdById,
+    resolvedById: event.resolvedById,
+    publishedAt: event.publishedAt?.toISOString() ?? null,
+    closedAt: event.closedAt?.toISOString() ?? null,
+    resolvedAt: event.resolvedAt?.toISOString() ?? null,
+    settledAt: event.settledAt?.toISOString() ?? null,
+    firstBetAt: event.firstBetAt?.toISOString() ?? null,
+    createdAt: event.createdAt.toISOString(),
+    updatedAt: event.updatedAt.toISOString(),
+    isEnabled: effective.isEnabled,
+    pools: poolSummary,
+    breakdown: {
+      totalPool: breakdown.totalPool,
+      houseFee: breakdown.houseFee,
+      distributablePool: breakdown.distributablePool,
+      commissionRate: breakdown.commissionRate,
+    },
+    multipliers: {
+      yes: yesMultiplier,
+      no: noMultiplier,
+    },
+    settlement: settlement ? serializeSettlement(settlement) : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Audit helper (transactional; records both prediction-specific and global logs)
+// ---------------------------------------------------------------------------
+
+async function logAdminAction(
+  tx: Prisma.TransactionClient,
+  input: {
+    eventId?: string | null;
+    adminId: string | null;
+    action: string;
+    details: Record<string, unknown>;
+    global?: boolean;
+  },
+): Promise<void> {
+  await tx.predictionAdminAction.create({
+    data: {
+      eventId: input.eventId ?? null,
+      adminId: input.adminId,
+      action: input.action,
+      details: input.details as Prisma.InputJsonValue,
+    },
+  });
+  if (input.adminId && input.global !== false) {
+    await tx.adminAction.create({
       data: {
-        status: 'RESOLVING',
-        resolverId: input.adminId,
-        approvedById: null,
-        winningOutcomeId: input.outcomeId,
-        resolutionEvidence: input.evidence.trim(),
-        disputeEndsAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        disputeReason: null,
+        adminId: input.adminId,
+        targetUserId: null,
+        action: `PREDICTION_EVENT_${input.action}`,
+        details: {
+          eventId: input.eventId ?? null,
+          ...input.details,
+        } as Prisma.InputJsonValue,
       },
     });
-  });
+  }
 }
 
-export async function disputeMarketResolution(input: { marketId: string; adminId: string; reason: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await lockMarket(tx, input.marketId);
-    if (market.status !== 'RESOLVING' || !market.disputeEndsAt || new Date() >= market.disputeEndsAt) {
-      throw new PredictionError('The dispute window is closed.', 409);
-    }
-    if (market.resolverId === input.adminId) throw new PredictionError('A resolver cannot dispute their own decision.', 403);
-    return tx.predictionMarket.update({ where: { id: market.id }, data: { status: 'DISPUTED', disputeReason: input.reason.trim() } });
-  });
+async function lockEvent(tx: Prisma.TransactionClient, eventId: string): Promise<PredictionEvent> {
+  await tx.$queryRaw`SELECT "id" FROM "PredictionEvents" WHERE "id" = ${eventId} FOR UPDATE`;
+  const event = await tx.predictionEvent.findUnique({ where: { id: eventId } });
+  if (!event) throw new PredictionError('Event not found.', 404, 'event_not_found');
+  return event;
 }
 
-export async function approveMarketResolution(input: { marketId: string; adminId: string }) {
-  return prisma.$transaction(async (tx) => {
-    const market = await lockMarket(tx, input.marketId);
-    if (market.status !== 'RESOLVING' || !market.disputeEndsAt || new Date() < market.disputeEndsAt) {
-      throw new PredictionError('Final approval is available after the 24-hour dispute window.', 409);
-    }
-    if (market.resolverId === input.adminId || market.creatorId === input.adminId) {
-      throw new PredictionError('Final approval must come from a separate administrator.', 403);
-    }
-    const outcomes = await tx.predictionOutcome.findMany({ where: { marketId: market.id } });
-    if (market.collateral % COMPLETE_SET_COLLATERAL !== 0) throw new PredictionError('Market collateral does not reconcile to complete sets.', 500);
-    const outcomeTotals = await tx.predictionPosition.groupBy({
-      by: ['outcomeId'],
-      where: { marketId: market.id },
-      _sum: { quantity: true },
+// ---------------------------------------------------------------------------
+// Automatic close of expired OPEN events
+// ---------------------------------------------------------------------------
+
+export async function closeExpiredEvents(): Promise<number> {
+  const now = new Date();
+  const expired = await prisma.predictionEvent.findMany({
+    where: { status: 'OPEN', closesAt: { lte: now } },
+    select: { id: true, closesAt: true },
+  });
+  let closed = 0;
+  for (const row of expired) {
+    await prisma.$transaction(async (tx) => {
+      const updated = await tx.predictionEvent.updateMany({
+        where: { id: row.id, status: 'OPEN', closesAt: { lte: now } },
+        data: { status: 'CLOSED', closedAt: now },
+      });
+      if (updated.count > 0) {
+        closed += 1;
+        await logAdminAction(tx, {
+          eventId: row.id,
+          adminId: null,
+          action: 'AUTO_CLOSE',
+          details: { closesAt: row.closesAt.toISOString() },
+          global: false,
+        });
+      }
     });
-    const expectedContracts = market.collateral / COMPLETE_SET_COLLATERAL;
-    for (const outcome of outcomes) {
-      const actualContracts = outcomeTotals.find((total) => total.outcomeId === outcome.id)?._sum.quantity ?? 0;
-      if (actualContracts !== expectedContracts) throw new PredictionError('Market share supply does not reconcile to its collateral.', 500);
+  }
+  return closed;
+}
+
+// ---------------------------------------------------------------------------
+// Admin: create / edit / list / detail
+// ---------------------------------------------------------------------------
+
+export interface CreateEventInput {
+  adminId: string;
+  title: string;
+  description: string;
+  category: string;
+  yesCriteria: string;
+  noCriteria: string;
+  resolutionSource: string;
+  opensAt: Date;
+  closesAt: Date;
+  resolutionDeadline: Date;
+  commissionRate?: number | null;
+  minBet?: number | null;
+  maxBet?: number | null;
+  maxTotalStakePerUser?: number | null;
+  maxTotalPool?: number | null;
+}
+
+export async function createEvent(input: CreateEventInput) {
+  assertDateOrder(input.opensAt, input.closesAt, input.resolutionDeadline);
+  if (input.closesAt.getTime() <= Date.now()) {
+    throw new PredictionError('Closing deadline must be in the future.');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const configRow = await tx.gameConfig.findUnique({
+      where: { gameSlug: 'prediction' },
+      select: { customConfig: true, minBet: true, maxBet: true, isEnabled: true },
+    });
+    const { parsed, globalMinBet, globalMaxBet } = readConfig(configRow);
+    const commissionRate = input.commissionRate ?? parsed.commissionRate;
+    if (!isValidCommissionRate(commissionRate)) {
+      throw new PredictionError('Commission rate must be between 2% and 8%.');
     }
-    let payoutPerContract = 0;
-    if (market.winningOutcomeId) {
-      payoutPerContract = COMPLETE_SET_COLLATERAL;
-    } else {
-      payoutPerContract = voidRefundPerContract(outcomes.length);
+    const limits: EventLimits = {
+      minBet: input.minBet ?? null,
+      maxBet: input.maxBet ?? null,
+      maxTotalStakePerUser: input.maxTotalStakePerUser ?? null,
+      maxTotalPool: input.maxTotalPool ?? null,
+    };
+    validateLimits(limits, globalMinBet, globalMaxBet);
+
+    const event = await tx.predictionEvent.create({
+      data: {
+        title: input.title.trim(),
+        description: input.description.trim(),
+        category: input.category.trim().toUpperCase(),
+        status: 'DRAFT',
+        yesCriteria: input.yesCriteria.trim(),
+        noCriteria: input.noCriteria.trim(),
+        resolutionSource: input.resolutionSource.trim(),
+        opensAt: input.opensAt,
+        closesAt: input.closesAt,
+        resolutionDeadline: input.resolutionDeadline,
+        commissionRate,
+        minBet: limits.minBet,
+        maxBet: limits.maxBet,
+        maxTotalStakePerUser: limits.maxTotalStakePerUser,
+        maxTotalPool: limits.maxTotalPool,
+        createdById: input.adminId,
+        pools: {
+          create: [{ side: 'YES' }, { side: 'NO' }],
+        },
+      },
+      include: { pools: true },
+    });
+
+    await logAdminAction(tx, {
+      eventId: event.id,
+      adminId: input.adminId,
+      action: 'CREATE',
+      details: {
+        title: event.title,
+        category: event.category,
+        commissionRate,
+        opensAt: event.opensAt.toISOString(),
+        closesAt: event.closesAt.toISOString(),
+        resolutionDeadline: event.resolutionDeadline.toISOString(),
+      },
+    });
+
+    return event;
+  });
+}
+
+export interface EditEventInput {
+  eventId: string;
+  adminId: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  yesCriteria?: string;
+  noCriteria?: string;
+  resolutionSource?: string;
+  opensAt?: Date;
+  closesAt?: Date;
+  resolutionDeadline?: Date;
+  commissionRate?: number;
+  minBet?: number | null;
+  maxBet?: number | null;
+  maxTotalStakePerUser?: number | null;
+  maxTotalPool?: number | null;
+}
+
+export async function editEvent(input: EditEventInput) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, input.eventId);
+    if (event.firstBetAt) {
+      throw new PredictionError('Event details are locked once the first bet has been accepted.', 409, 'event_locked');
+    }
+    if (!['DRAFT', 'OPEN', 'PAUSED'].includes(event.status)) {
+      throw new PredictionError('This event can no longer be edited.', 409, 'invalid_status');
     }
 
-    const positions = await tx.predictionPosition.findMany({ where: { marketId: market.id }, orderBy: { userId: 'asc' } });
-    const payByUser = new Map<string, number>();
-    for (const position of positions) {
-      const winning = market.winningOutcomeId ? position.outcomeId === market.winningOutcomeId : true;
-      const payout = winning ? position.quantity * payoutPerContract : 0;
-      if (payout > 0) payByUser.set(position.userId, (payByUser.get(position.userId) ?? 0) + payout);
+    const configRow = await tx.gameConfig.findUnique({
+      where: { gameSlug: 'prediction' },
+      select: { customConfig: true, minBet: true, maxBet: true, isEnabled: true },
+    });
+    const { globalMinBet, globalMaxBet } = readConfig(configRow);
+
+    const opensAt = input.opensAt ?? event.opensAt;
+    const closesAt = input.closesAt ?? event.closesAt;
+    const resolutionDeadline = input.resolutionDeadline ?? event.resolutionDeadline;
+    assertDateOrder(opensAt, closesAt, resolutionDeadline);
+    if (closesAt.getTime() <= Date.now()) {
+      throw new PredictionError('Closing deadline must be in the future.');
     }
-    for (const [userId, payout] of payByUser) {
-      await CreditService.adjustInTransaction(tx, {
-        userId,
-        amount: payout,
-        type: 'WIN',
-        bypassMaximum: true,
-        reason: `prediction:${market.id}:settlement`,
-        idempotencyKey: `prediction:settlement:${market.id}:${userId}`,
+
+    const commissionRate = input.commissionRate ?? event.commissionRate;
+    if (!isValidCommissionRate(commissionRate)) {
+      throw new PredictionError('Commission rate must be between 2% and 8%.');
+    }
+
+    const limits: EventLimits = {
+      minBet: input.minBet !== undefined ? input.minBet : event.minBet,
+      maxBet: input.maxBet !== undefined ? input.maxBet : event.maxBet,
+      maxTotalStakePerUser:
+        input.maxTotalStakePerUser !== undefined ? input.maxTotalStakePerUser : event.maxTotalStakePerUser,
+      maxTotalPool: input.maxTotalPool !== undefined ? input.maxTotalPool : event.maxTotalPool,
+    };
+    validateLimits(limits, globalMinBet, globalMaxBet);
+
+    const before = {
+      title: event.title,
+      description: event.description,
+      category: event.category,
+      yesCriteria: event.yesCriteria,
+      noCriteria: event.noCriteria,
+      resolutionSource: event.resolutionSource,
+      opensAt: event.opensAt.toISOString(),
+      closesAt: event.closesAt.toISOString(),
+      resolutionDeadline: event.resolutionDeadline.toISOString(),
+      commissionRate: event.commissionRate,
+      minBet: event.minBet,
+      maxBet: event.maxBet,
+      maxTotalStakePerUser: event.maxTotalStakePerUser,
+      maxTotalPool: event.maxTotalPool,
+    };
+    const after = {
+      title: (input.title ?? event.title).trim(),
+      description: (input.description ?? event.description).trim(),
+      category: (input.category ?? event.category).trim().toUpperCase(),
+      yesCriteria: (input.yesCriteria ?? event.yesCriteria).trim(),
+      noCriteria: (input.noCriteria ?? event.noCriteria).trim(),
+      resolutionSource: (input.resolutionSource ?? event.resolutionSource).trim(),
+      opensAt: opensAt.toISOString(),
+      closesAt: closesAt.toISOString(),
+      resolutionDeadline: resolutionDeadline.toISOString(),
+      commissionRate,
+      minBet: limits.minBet,
+      maxBet: limits.maxBet,
+      maxTotalStakePerUser: limits.maxTotalStakePerUser,
+      maxTotalPool: limits.maxTotalPool,
+    };
+    const changedFields = Object.keys(after).filter(
+      (key) => before[key as keyof typeof before] !== after[key as keyof typeof after],
+    );
+    if (changedFields.length === 0) {
+      throw new PredictionError('No changes were provided.', 400, 'no_changes');
+    }
+
+    const updated = await tx.predictionEvent.update({
+      where: { id: event.id },
+      data: {
+        title: after.title,
+        description: after.description,
+        category: after.category,
+        yesCriteria: after.yesCriteria,
+        noCriteria: after.noCriteria,
+        resolutionSource: after.resolutionSource,
+        opensAt,
+        closesAt,
+        resolutionDeadline,
+        commissionRate,
+        minBet: limits.minBet,
+        maxBet: limits.maxBet,
+        maxTotalStakePerUser: limits.maxTotalStakePerUser,
+        maxTotalPool: limits.maxTotalPool,
+      },
+      include: { pools: true },
+    });
+
+    await logAdminAction(tx, {
+      eventId: event.id,
+      adminId: input.adminId,
+      action: 'EDIT',
+      details: {
+        changedFields,
+        before: Object.fromEntries(changedFields.map((key) => [key, before[key as keyof typeof before]])),
+        after: Object.fromEntries(changedFields.map((key) => [key, after[key as keyof typeof after]])),
+      },
+    });
+
+    return updated;
+  });
+}
+
+export async function listAdminEvents() {
+  await closeExpiredEvents();
+  const effective = await getEffectivePredictionConfig();
+  const events = await prisma.predictionEvent.findMany({
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      pools: true,
+      settlements: true,
+      bets: { select: { userId: true, status: true, amount: true } },
+    },
+  });
+  return events.map((event) => {
+    const settlement = event.settlements[0] ?? null;
+    const core = serializeEventCore(event, event.pools, settlement, effective);
+    return {
+      ...core,
+      betCount: event.bets.length,
+      participantCount: new Set(event.bets.map((bet) => bet.userId)).size,
+    };
+  });
+}
+
+export async function getAdminEvent(eventId: string) {
+  await closeExpiredEvents();
+  const effective = await getEffectivePredictionConfig();
+  const event = await prisma.predictionEvent.findUnique({
+    where: { id: eventId },
+    include: {
+      pools: true,
+      settlements: true,
+      bets: {
+        orderBy: { createdAt: 'desc' },
+        include: { user: { select: { username: true } } },
+      },
+      adminActions: {
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: { admin: { select: { username: true } } },
+      },
+    },
+  });
+  if (!event) throw new PredictionError('Event not found.', 404, 'event_not_found');
+  const settlement = event.settlements[0] ?? null;
+  const core = serializeEventCore(event, event.pools, settlement, effective);
+  return {
+    ...core,
+    betCount: event.bets.length,
+    participantCount: new Set(event.bets.map((bet) => bet.userId)).size,
+    betTotals: {
+      yes: event.bets.filter((bet) => bet.side === 'YES').reduce((sum, bet) => sum + bet.amount, 0),
+      no: event.bets.filter((bet) => bet.side === 'NO').reduce((sum, bet) => sum + bet.amount, 0),
+      activeCount: event.bets.filter((bet) => bet.status === 'ACTIVE').length,
+    },
+    bets: event.bets.map((bet) => ({
+      ...serializeBet(bet),
+      username: bet.user.username,
+    })),
+    adminActions: event.adminActions.map((action) => serializeAdminAction(action)),
+  };
+}
+
+function serializeAdminAction(action: PredictionAdminAction & { admin?: { username: string } | null }) {
+  return {
+    id: action.id,
+    eventId: action.eventId,
+    adminId: action.adminId,
+    adminUsername: action.admin?.username ?? null,
+    action: action.action,
+    details: action.details,
+    createdAt: action.createdAt.toISOString(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Admin actions
+// ---------------------------------------------------------------------------
+
+export async function publishEvent(eventId: string, adminId: string) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.status !== 'DRAFT') {
+      throw new PredictionError('Only draft events can be published.', 409, 'invalid_status');
+    }
+    if (event.closesAt.getTime() <= Date.now()) {
+      throw new PredictionError('Update the closing deadline before publishing this event.', 409, 'closing_passed');
+    }
+    const updated = await tx.predictionEvent.update({
+      where: { id: eventId },
+      data: { status: 'OPEN', publishedAt: new Date() },
+    });
+    await logAdminAction(tx, {
+      eventId,
+      adminId,
+      action: 'PUBLISH',
+      details: { title: event.title, opensAt: event.opensAt.toISOString(), closesAt: event.closesAt.toISOString() },
+    });
+    return updated;
+  });
+}
+
+export async function pauseEvent(eventId: string, adminId: string) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.status !== 'OPEN') {
+      throw new PredictionError('Only open events can be paused.', 409, 'invalid_status');
+    }
+    const updated = await tx.predictionEvent.update({
+      where: { id: eventId },
+      data: { status: 'PAUSED' },
+    });
+    await logAdminAction(tx, { eventId, adminId, action: 'PAUSE', details: { title: event.title } });
+    return updated;
+  });
+}
+
+export async function resumeEvent(eventId: string, adminId: string) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.status !== 'PAUSED') {
+      throw new PredictionError('Only paused events can be resumed.', 409, 'invalid_status');
+    }
+    if (event.closesAt.getTime() <= Date.now()) {
+      throw new PredictionError('The closing deadline has passed; close and resolve the event instead.', 409, 'closing_passed');
+    }
+    const updated = await tx.predictionEvent.update({
+      where: { id: eventId },
+      data: { status: 'OPEN' },
+    });
+    await logAdminAction(tx, { eventId, adminId, action: 'RESUME', details: { title: event.title } });
+    return updated;
+  });
+}
+
+export async function closeEvent(eventId: string, adminId: string) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, eventId);
+    if (event.status !== 'OPEN' && event.status !== 'PAUSED') {
+      throw new PredictionError('Only open or paused events can be closed.', 409, 'invalid_status');
+    }
+    const now = new Date();
+    const updated = await tx.predictionEvent.update({
+      where: { id: eventId },
+      data: { status: 'CLOSED', closedAt: now },
+    });
+    await logAdminAction(tx, { eventId, adminId, action: 'CLOSE', details: { title: event.title, closedAt: now.toISOString() } });
+    return updated;
+  });
+}
+
+export async function resolveEvent(input: { eventId: string; adminId: string; winningSide: PredictionSide; notes: string }) {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, input.eventId);
+    if (event.status !== 'CLOSED') {
+      throw new PredictionError('Close the event before starting resolution.', 409, 'invalid_status');
+    }
+    if (input.winningSide !== 'YES' && input.winningSide !== 'NO') {
+      throw new PredictionError('Winning side must be YES or NO.');
+    }
+    if (Date.now() > event.resolutionDeadline.getTime()) {
+      throw new PredictionError(
+        'The resolution deadline has passed. Void the event to refund all stakes.',
+        409,
+        'resolution_overdue',
+      );
+    }
+    const notes = input.notes.trim();
+    if (notes.length < 4) {
+      throw new PredictionError('Provide objective resolution notes referencing the resolution source.');
+    }
+    const now = new Date();
+    const updated = await tx.predictionEvent.update({
+      where: { id: input.eventId },
+      data: {
+        status: 'RESOLVING',
+        winningSide: input.winningSide,
+        resolutionNotes: notes,
+        resolvedById: input.adminId,
+        resolvedAt: now,
+      },
+    });
+    await logAdminAction(tx, {
+      eventId: input.eventId,
+      adminId: input.adminId,
+      action: 'RESOLVE',
+      details: { winningSide: input.winningSide, notes },
+    });
+    return updated;
+  });
+}
+
+export interface SettleEventResult {
+  event: PredictionEvent;
+  settlement: PredictionSettlement;
+  calculation: SettlementCalculation;
+  paidUsers: number;
+}
+
+/**
+ * Atomically settles a RESOLVING event. Locks the event row, rejects any
+ * existing settlement, pays each winning bet exactly once using a per-bet
+ * idempotency key, and records the settlement + audit rows in the same
+ * transaction. If the declared winning side has no stakes, all accepted
+ * stakes are refunded with zero commission.
+ */
+export async function settleEvent(input: { eventId: string; adminId: string }): Promise<SettleEventResult> {
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, input.eventId);
+    if (event.status !== 'RESOLVING' || !event.winningSide) {
+      throw new PredictionError('Resolve the event before settling it.', 409, 'invalid_status');
+    }
+    if (event.winningSide !== 'YES' && event.winningSide !== 'NO') {
+      throw new PredictionError('Event has an invalid winning side.', 500, 'invalid_winning_side');
+    }
+    const existingSettlement = await tx.predictionSettlement.findUnique({ where: { eventId: input.eventId } });
+    if (existingSettlement) {
+      throw new PredictionError('This event has already been settled.', 409, 'already_settled');
+    }
+
+    const bets = await tx.predictionBet.findMany({
+      where: { eventId: input.eventId },
+      orderBy: [{ userId: 'asc' }, { id: 'asc' }],
+    });
+    if (bets.some((bet) => bet.status !== 'ACTIVE')) {
+      throw new PredictionError('One or more bets have already been settled.', 409, 'bets_already_settled');
+    }
+
+    const calculation = calculateSettlement({
+      yesBets: bets.filter((bet) => bet.side === 'YES').map((bet) => ({ id: bet.id, stake: bet.amount })),
+      noBets: bets.filter((bet) => bet.side === 'NO').map((bet) => ({ id: bet.id, stake: bet.amount })),
+      commissionRate: event.commissionRate,
+      resolution: event.winningSide,
+    });
+
+    const now = new Date();
+    const paidUsers = new Set<string>();
+    for (const bet of bets) {
+      const payout = calculation.payouts.get(bet.id) ?? 0;
+      const status = calculation.refunded ? 'VOID' : bet.side === event.winningSide ? 'WON' : 'LOST';
+      if (payout > 0) {
+        const credit = await CreditService.adjustInTransaction(tx, {
+          userId: bet.userId,
+          amount: payout,
+          type: 'WIN',
+          bypassMaximum: true,
+          reason: calculation.refunded
+            ? `prediction:${input.eventId}:refund`
+            : `prediction:${input.eventId}:settlement`,
+          idempotencyKey: `prediction:settlement:${input.eventId}:${bet.id}`,
+        });
+        if (credit.duplicate) {
+          throw new PredictionError('Duplicate settlement payout detected.', 409, 'duplicate_settlement');
+        }
+        paidUsers.add(bet.userId);
+      }
+      await tx.predictionBet.update({
+        where: { id: bet.id },
+        data: { status, payout, settledAt: now },
       });
     }
 
-    return tx.predictionMarket.update({
-      where: { id: market.id },
+    const settlement = await tx.predictionSettlement.create({
       data: {
-        status: market.winningOutcomeId ? 'SETTLED' : 'VOID',
-        approvedById: input.adminId,
-        settledAt: new Date(),
-        collateral: 0,
+        eventId: input.eventId,
+        outcome: event.winningSide,
+        refunded: calculation.refunded,
+        totalPool: calculation.totalPool,
+        houseFee: calculation.houseFee,
+        distributablePool: calculation.distributablePool,
+        totalWinningStake: calculation.totalWinningStake,
+        paidOutTotal: calculation.paidOutTotal,
+        refundedTotal: calculation.refundedTotal,
+        commissionRate: event.commissionRate,
+        notes: event.resolutionNotes,
+        settledById: input.adminId,
       },
     });
+
+    const updated = await tx.predictionEvent.update({
+      where: { id: input.eventId },
+      data: { status: 'SETTLED', settledAt: now },
+    });
+
+    await logAdminAction(tx, {
+      eventId: input.eventId,
+      adminId: input.adminId,
+      action: 'SETTLE',
+      details: {
+        outcome: calculation.outcome,
+        refunded: calculation.refunded,
+        totalPool: calculation.totalPool,
+        houseFee: calculation.houseFee,
+        distributablePool: calculation.distributablePool,
+        paidOutTotal: calculation.paidOutTotal,
+        refundedTotal: calculation.refundedTotal,
+        winningBets: bets.filter((bet) => bet.side === event.winningSide).length,
+        losingBets: bets.filter((bet) => bet.side !== event.winningSide).length,
+      },
+    });
+
+    return { event: updated, settlement, calculation, paidUsers: paidUsers.size };
   });
 }
+
+/**
+ * Atomically voids an unsettled event and refunds every accepted stake with
+ * zero commission. Can be called from DRAFT, OPEN, PAUSED, CLOSED or
+ * RESOLVING. Already SETTLED or VOID events are rejected.
+ */
+export async function voidEvent(input: { eventId: string; adminId: string; reason: string }) {
+  const reason = input.reason.trim();
+  if (reason.length < 4) {
+    throw new PredictionError('Provide a clear reason for voiding this event.');
+  }
+  return prisma.$transaction(async (tx) => {
+    const event = await lockEvent(tx, input.eventId);
+    if (event.status === 'SETTLED' || event.status === 'VOID') {
+      throw new PredictionError(
+        event.status === 'VOID' ? 'This event has already been voided.' : 'Settled events cannot be voided.',
+        409,
+        'invalid_status',
+      );
+    }
+    const existingSettlement = await tx.predictionSettlement.findUnique({ where: { eventId: input.eventId } });
+    if (existingSettlement) {
+      throw new PredictionError('This event already has a settlement record.', 409, 'already_settled');
+    }
+
+    const bets = await tx.predictionBet.findMany({
+      where: { eventId: input.eventId },
+      orderBy: [{ userId: 'asc' }, { id: 'asc' }],
+    });
+    if (bets.some((bet) => bet.status !== 'ACTIVE')) {
+      throw new PredictionError('One or more bets have already been settled.', 409, 'bets_already_settled');
+    }
+
+    const yesPool = bets.filter((bet) => bet.side === 'YES').reduce((sum, bet) => sum + bet.amount, 0);
+    const noPool = bets.filter((bet) => bet.side === 'NO').reduce((sum, bet) => sum + bet.amount, 0);
+    const totalPool = yesPool + noPool;
+
+    const now = new Date();
+    for (const bet of bets) {
+      const credit = await CreditService.adjustInTransaction(tx, {
+        userId: bet.userId,
+        amount: bet.amount,
+        type: 'WIN',
+        bypassMaximum: true,
+        reason: `prediction:${input.eventId}:void-refund`,
+        idempotencyKey: `prediction:void:${input.eventId}:${bet.id}`,
+      });
+      if (credit.duplicate) {
+        throw new PredictionError('Duplicate void refund detected.', 409, 'duplicate_refund');
+      }
+      await tx.predictionBet.update({
+        where: { id: bet.id },
+        data: { status: 'VOID', payout: bet.amount, settledAt: now },
+      });
+    }
+
+    const settlement = await tx.predictionSettlement.create({
+      data: {
+        eventId: input.eventId,
+        outcome: 'VOID',
+        refunded: true,
+        totalPool,
+        houseFee: 0,
+        distributablePool: totalPool,
+        totalWinningStake: 0,
+        paidOutTotal: 0,
+        refundedTotal: totalPool,
+        commissionRate: event.commissionRate,
+        notes: reason,
+        settledById: input.adminId,
+      },
+    });
+
+    const updated = await tx.predictionEvent.update({
+      where: { id: input.eventId },
+      data: {
+        status: 'VOID',
+        voidReason: reason,
+        resolvedById: input.adminId,
+        resolvedAt: now,
+        settledAt: now,
+      },
+    });
+
+    await logAdminAction(tx, {
+      eventId: input.eventId,
+      adminId: input.adminId,
+      action: 'VOID',
+      details: {
+        reason,
+        totalPool,
+        refundedTotal: totalPool,
+        refundedBets: bets.length,
+      },
+    });
+
+    return { event: updated, settlement, refundedBets: bets.length };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Player: lobby / detail / bet placement / history
+// ---------------------------------------------------------------------------
+
+export async function listPublicEvents() {
+  await closeExpiredEvents();
+  const effective = await getEffectivePredictionConfig();
+  const events = await prisma.predictionEvent.findMany({
+    where: { status: { in: ['OPEN', 'PAUSED', 'CLOSED', 'RESOLVING', 'SETTLED', 'VOID'] } },
+    orderBy: [{ closesAt: 'asc' }, { createdAt: 'desc' }],
+    include: { pools: true, settlements: true },
+  });
+  return {
+    config: {
+      isEnabled: effective.isEnabled,
+      commissionRate: effective.commissionRate,
+      categories: effective.categories,
+      minBet: effective.defaultMinBet,
+      maxBet: effective.defaultMaxBet,
+    },
+    events: events.map((event) => {
+      const settlement = event.settlements[0] ?? null;
+      return serializeEventCore(event, event.pools, settlement, effective);
+    }),
+  };
+}
+
+export async function getPublicEvent(eventId: string, userId: string) {
+  await closeExpiredEvents();
+  const effective = await getEffectivePredictionConfig();
+  const [event, myBets, balance] = await Promise.all([
+    prisma.predictionEvent.findUnique({
+      where: { id: eventId },
+      include: { pools: true, settlements: true },
+    }),
+    prisma.predictionBet.findMany({
+      where: { eventId, userId },
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.creditBalance.findUnique({ where: { userId }, select: { balance: true } }),
+  ]);
+  if (!event || event.status === 'DRAFT') {
+    throw new PredictionError('Event not found.', 404, 'event_not_found');
+  }
+
+  const settlement = event.settlements[0] ?? null;
+  const core = serializeEventCore(event, event.pools, settlement, effective);
+
+  // One aggregated position per side for active stakes, and one aggregated
+  // settled result per side once the event has paid out.
+  const activeBySide = new Map<PredictionSide, { side: PredictionSide; totalStaked: number; betCount: number }>();
+  const settledBySide = new Map<
+    PredictionSide,
+    { side: PredictionSide; totalStaked: number; totalPayout: number; betCount: number; statuses: Set<string> }
+  >();
+  for (const bet of myBets) {
+    const side = bet.side as PredictionSide;
+    if (bet.status === 'ACTIVE') {
+      const current = activeBySide.get(side) ?? { side, totalStaked: 0, betCount: 0 };
+      current.totalStaked += bet.amount;
+      current.betCount += 1;
+      activeBySide.set(side, current);
+    } else {
+      const current = settledBySide.get(side) ?? {
+        side,
+        totalStaked: 0,
+        totalPayout: 0,
+        betCount: 0,
+        statuses: new Set<string>(),
+      };
+      current.totalStaked += bet.amount;
+      current.totalPayout += bet.payout;
+      current.betCount += 1;
+      current.statuses.add(bet.status);
+      settledBySide.set(side, current);
+    }
+  }
+
+  const yesPool = core.pools.yes;
+  const noPool = core.pools.no;
+  const distributable = core.breakdown.distributablePool;
+  const positions = [...activeBySide.values()].map((position) => {
+    const sidePool = position.side === 'YES' ? yesPool : noPool;
+    const potentialPayout =
+      sidePool > 0 ? Math.floor((distributable * position.totalStaked) / sidePool) : position.totalStaked;
+    return {
+      side: position.side,
+      totalStaked: position.totalStaked,
+      betCount: position.betCount,
+      potentialPayout,
+    };
+  });
+  const settledPositions = [...settledBySide.values()].map((position) => ({
+    side: position.side,
+    totalStaked: position.totalStaked,
+    totalPayout: position.totalPayout,
+    betCount: position.betCount,
+    status: position.statuses.size === 1 ? [...position.statuses][0] : 'MIXED',
+  }));
+
+  const totalActiveStake = [...activeBySide.values()].reduce((sum, position) => sum + position.totalStaked, 0);
+  const remainingPerUser =
+    event.maxTotalStakePerUser !== null ? Math.max(0, event.maxTotalStakePerUser - totalActiveStake) : null;
+  const remainingPool =
+    event.maxTotalPool !== null ? Math.max(0, event.maxTotalPool - core.pools.total) : null;
+
+  return {
+    event: core,
+    balance: balance?.balance ?? 0,
+    positions,
+    settledPositions,
+    bets: myBets.map(serializeBet),
+    limits: {
+      minBet: core.minBet,
+      maxBet: core.maxBet,
+      maxTotalStakePerUser: event.maxTotalStakePerUser,
+      maxTotalPool: event.maxTotalPool,
+      remainingPerUser,
+      remainingPool,
+      userActiveStake: totalActiveStake,
+    },
+    config: {
+      isEnabled: effective.isEnabled,
+      commissionRate: effective.commissionRate,
+      categories: effective.categories,
+      defaultMinBet: effective.defaultMinBet,
+      defaultMaxBet: effective.defaultMaxBet,
+    },
+  };
+}
+
+export interface PlaceBetResult {
+  duplicate: boolean;
+  bet: PredictionBet;
+  balance: number;
+  pools: { yes: number; no: number; total: number };
+  estimate: ReturnType<typeof estimateStakePayout> | null;
+}
+
+export async function placeBet(input: {
+  eventId: string;
+  userId: string;
+  side: PredictionSide;
+  amount: number;
+  idempotencyKey: string;
+}): Promise<PlaceBetResult> {
+  if (input.side !== 'YES' && input.side !== 'NO') {
+    throw new PredictionError('Choose YES or NO.', 400, 'invalid_side');
+  }
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+    throw new PredictionError('Stake must be a positive whole number of gold.', 400, 'invalid_amount');
+  }
+  const idempotencyKey = input.idempotencyKey.trim();
+  if (!idempotencyKey || idempotencyKey.length > 100) {
+    throw new PredictionError('A valid idempotency key is required.', 400, 'invalid_idempotency_key');
+  }
+  const betKey = `prediction:bet:${idempotencyKey}`;
+
+  return prisma.$transaction(async (tx) => {
+    // Serialize all bets, edits and settlements for this event.
+    const event = await lockEvent(tx, input.eventId);
+
+    const existing = await tx.predictionBet.findUnique({ where: { idempotencyKey: betKey } });
+    if (existing) {
+      if (
+        existing.userId !== input.userId ||
+        existing.eventId !== input.eventId ||
+        existing.side !== input.side ||
+        existing.amount !== input.amount
+      ) {
+        throw new PredictionError('This request key was already used for a different bet.', 409, 'idempotency_conflict');
+      }
+      const balance = await tx.creditBalance.findUnique({ where: { userId: input.userId }, select: { balance: true } });
+      const pools = await tx.predictionPool.findMany({ where: { eventId: input.eventId } });
+      const summary = serializePools(pools);
+      return {
+        duplicate: true,
+        bet: existing,
+        balance: balance?.balance ?? 0,
+        pools: { yes: summary.yes, no: summary.no, total: summary.total },
+        estimate: null,
+      };
+    }
+
+    const configRow = await tx.gameConfig.findUnique({
+      where: { gameSlug: 'prediction' },
+      select: { customConfig: true, minBet: true, maxBet: true, isEnabled: true },
+    });
+    if (!configRow?.isEnabled) {
+      throw new PredictionError('Prediction is currently disabled.', 403, 'game_disabled');
+    }
+    const { globalMinBet, globalMaxBet } = readConfig(configRow);
+    if (!isValidCommissionRate(event.commissionRate)) {
+      throw new PredictionError('Event commission configuration is invalid.', 500, 'invalid_commission');
+    }
+    const effectiveMin = event.minBet ?? globalMinBet;
+    const effectiveMax = event.maxBet ?? globalMaxBet;
+    if (input.amount < effectiveMin) {
+      throw new PredictionError(`Minimum bet for this event is ${effectiveMin} gold.`, 400, 'bet_too_small');
+    }
+    if (input.amount > effectiveMax) {
+      throw new PredictionError(`Maximum bet for this event is ${effectiveMax} gold.`, 400, 'bet_too_large');
+    }
+
+    const now = new Date();
+    if (event.status === 'DRAFT') {
+      throw new PredictionError('Event not found.', 404, 'event_not_found');
+    }
+    if (event.status === 'PAUSED') {
+      throw new PredictionError('This event is paused and not accepting bets.', 409, 'event_paused');
+    }
+    if (event.status !== 'OPEN') {
+      throw new PredictionError('This event is not accepting bets.', 409, 'event_closed');
+    }
+    if (now < event.opensAt) {
+      throw new PredictionError('Betting has not opened for this event yet.', 409, 'event_not_open');
+    }
+    if (now >= event.closesAt) {
+      throw new PredictionError('Betting has closed for this event.', 409, 'event_closed');
+    }
+
+    // Ensure both pool rows exist, then lock them through the event lock above.
+    await tx.predictionPool.upsert({
+      where: { eventId_side: { eventId: input.eventId, side: 'YES' } },
+      create: { eventId: input.eventId, side: 'YES' },
+      update: {},
+    });
+    await tx.predictionPool.upsert({
+      where: { eventId_side: { eventId: input.eventId, side: 'NO' } },
+      create: { eventId: input.eventId, side: 'NO' },
+      update: {},
+    });
+    const poolsBefore = await tx.predictionPool.findMany({ where: { eventId: input.eventId } });
+    const yesPoolBefore = poolAmount(poolsBefore, 'YES');
+    const noPoolBefore = poolAmount(poolsBefore, 'NO');
+    const totalPoolBefore = yesPoolBefore + noPoolBefore;
+
+    if (event.maxTotalPool !== null && totalPoolBefore + input.amount > event.maxTotalPool) {
+      throw new PredictionError('This event has reached its maximum total pool.', 400, 'event_pool_full');
+    }
+    if (event.maxTotalStakePerUser !== null) {
+      const userStake = await tx.predictionBet.aggregate({
+        where: { eventId: input.eventId, userId: input.userId, status: 'ACTIVE' },
+        _sum: { amount: true },
+      });
+      const alreadyStaked = userStake._sum.amount ?? 0;
+      if (alreadyStaked + input.amount > event.maxTotalStakePerUser) {
+        throw new PredictionError(
+          `Per-player limit for this event is ${event.maxTotalStakePerUser} gold.`,
+          400,
+          'per_user_limit',
+        );
+      }
+    }
+
+    const debit = await CreditService.adjustInTransaction(tx, {
+      userId: input.userId,
+      amount: -input.amount,
+      type: 'BET',
+      reason: `prediction:${input.eventId}:${input.side}`,
+      idempotencyKey: betKey,
+    });
+    if (debit.duplicate) {
+      throw new PredictionError('This bet request was already processed.', 409, 'duplicate_request');
+    }
+
+    const bet = await tx.predictionBet.create({
+      data: {
+        eventId: input.eventId,
+        userId: input.userId,
+        side: input.side,
+        amount: input.amount,
+        status: 'ACTIVE',
+        payout: 0,
+        idempotencyKey: betKey,
+      },
+    });
+    const updatedPool = await tx.predictionPool.update({
+      where: { eventId_side: { eventId: input.eventId, side: input.side } },
+      data: { totalStaked: { increment: input.amount }, betCount: { increment: 1 } },
+    });
+    if (!event.firstBetAt) {
+      await tx.predictionEvent.update({
+        where: { id: input.eventId },
+        data: { firstBetAt: now },
+      });
+    }
+
+    const yesPoolAfter = input.side === 'YES' ? updatedPool.totalStaked : yesPoolBefore;
+    const noPoolAfter = input.side === 'NO' ? updatedPool.totalStaked : noPoolBefore;
+    const estimate = estimateStakePayout(
+      {
+        stake: input.amount,
+        sidePool: input.side === 'YES' ? yesPoolBefore : noPoolBefore,
+        otherPool: input.side === 'YES' ? noPoolBefore : yesPoolBefore,
+        commissionRate: event.commissionRate,
+      },
+      input.side,
+    );
+
+    return {
+      duplicate: false,
+      bet,
+      balance: debit.newBalance,
+      pools: { yes: yesPoolAfter, no: noPoolAfter, total: yesPoolAfter + noPoolAfter },
+      estimate,
+    };
+  });
+}
+
+export interface PlayerBetHistoryItem {
+  id: string;
+  eventId: string;
+  side: string;
+  amount: number;
+  status: string;
+  payout: number;
+  createdAt: string;
+  settledAt: string | null;
+  eventTitle: string;
+  eventCategory: string;
+  eventStatus: string;
+  winningSide: string | null;
+}
+
+export async function getPlayerBetHistory(userId: string): Promise<{
+  balance: number;
+  bets: PlayerBetHistoryItem[];
+  summary: {
+    activeStake: number;
+    totalStaked: number;
+    totalPayout: number;
+    totalRefunded: number;
+    settledCount: number;
+    lostCount: number;
+    activeCount: number;
+  };
+}> {
+  await closeExpiredEvents();
+  const [bets, balance] = await Promise.all([
+    prisma.predictionBet.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 250,
+      include: {
+        event: { select: { title: true, category: true, status: true, winningSide: true } },
+      },
+    }),
+    prisma.creditBalance.findUnique({ where: { userId }, select: { balance: true } }),
+  ]);
+
+  const items: PlayerBetHistoryItem[] = bets.map((bet) => ({
+    ...serializeBet(bet),
+    eventTitle: bet.event.title,
+    eventCategory: bet.event.category,
+    eventStatus: bet.event.status,
+    winningSide: bet.event.winningSide,
+  }));
+
+  let activeStake = 0;
+  let totalStaked = 0;
+  let totalPayout = 0;
+  let totalRefunded = 0;
+  let settledCount = 0;
+  let lostCount = 0;
+  let activeCount = 0;
+  for (const item of items) {
+    totalStaked += item.amount;
+    if (item.status === 'ACTIVE') {
+      activeStake += item.amount;
+      activeCount += 1;
+      continue;
+    }
+    // Voided bets return the original stake; those refunds are tracked
+    // separately from winnings so "total paid out" reflects profit only.
+    if (item.status === 'VOID') totalRefunded += item.payout;
+    else totalPayout += item.payout;
+    if (item.status === 'LOST') lostCount += 1;
+    else settledCount += 1;
+  }
+
+  return {
+    balance: balance?.balance ?? 0,
+    bets: items,
+    summary: {
+      activeStake,
+      totalStaked,
+      totalPayout,
+      totalRefunded,
+      settledCount,
+      lostCount,
+      activeCount,
+    },
+  };
+}
+
+// Re-export pool helper for tests/API consumers that need plain breakdowns.
+export { computePoolBreakdown };

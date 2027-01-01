@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { checkCsrf } from '@/lib/csrf';
 import { joinPersistentPokerTable } from '@/lib/games/poker/durable-store';
 import { mapPokerRouteError } from '@/lib/games/poker/http';
-import { requirePlayer } from '@/lib/session-guards';
+import { isAdminRole, requirePlayer } from '@/lib/session-guards';
 
 const bodySchema = z.object({
   buyIn: z.number().int().positive(),
@@ -37,7 +37,7 @@ export async function POST(
       username: guard.user.username,
       buyIn: parsed.data.buyIn,
       joinCode: parsed.data.joinCode,
-      isAdmin: guard.user.role === 'ADMIN',
+      isAdmin: isAdminRole(guard.user.role),
     });
     return NextResponse.json(snapshot);
   } catch (error) {

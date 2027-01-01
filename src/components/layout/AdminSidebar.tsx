@@ -31,7 +31,7 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { href: '/admin/players', label: 'Players', icon: Users },
       { href: '/admin/games', label: 'Games', icon: Settings },
-      { href: '/admin/prediction', label: 'Prediction Markets', icon: BarChart3 },
+      { href: '/admin/prediction', label: 'PREDICTION EVENTS', icon: BarChart3 },
       { href: '/admin/credits/requests', label: 'Credit Requests', icon: Coins },
     ],
   },
@@ -45,24 +45,32 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
   },
 ];
 
+const OWNER_SECTIONS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: 'Owner',
+    items: [{ href: '/admin/administrators', label: 'ADMINISTRATOR MANAGEMENT', icon: Users }],
+  },
+];
+
 function isActive(pathname: string, item: NavItem): boolean {
   return item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 
-export function AdminSidebar() {
+export function AdminSidebar({ isOwner = false }: { isOwner?: boolean }) {
   const pathname = usePathname() ?? '/admin';
+  const sections = isOwner ? [...SECTIONS, ...OWNER_SECTIONS] : SECTIONS;
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-[color:var(--border)] bg-[color:var(--bg-secondary)]">
       <div className="border-b border-[color:var(--border)] px-6 py-5">
-        <span className="text-lg font-bold tracking-widest text-[color:var(--accent)]">ADMIN</span>
+        <span className="text-lg font-bold tracking-widest text-[color:var(--accent)]">{isOwner ? 'OWNER' : 'ADMIN'}</span>
         <p className="mt-1 text-[0.65rem] font-semibold uppercase tracking-[0.2em] text-[color:var(--text-muted)]">
           Parlamentum
         </p>
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <div key={section.title}>
             <p className="px-3 pb-2 text-[0.65rem] font-semibold uppercase tracking-[0.18em] text-[color:var(--text-muted)]">
               {section.title}

@@ -33,17 +33,19 @@ export default auth((req) => {
     return NextResponse.next();
   }
 
+  const isAdmin = role === 'OWNER' || role === 'ADMIN';
+
   // Authenticated users never see the login or register pages again.
   if (isAuthPage) {
-    const destination = role === 'ADMIN' ? '/admin' : '/casino';
+    const destination = isAdmin ? '/admin' : '/casino';
     return Response.redirect(new URL(destination, nextUrl.origin));
   }
 
-  if (isAdminArea && role !== 'ADMIN') {
-    return Response.redirect(new URL('/casino', nextUrl.origin));
-  }
-
-  if (isPlayerPage(pathname) && role !== 'ADMIN' && status !== 'APPROVED') {
+  // Admin pages are gated against the live database role in the admin layout
+  // and every admin API route. Keeping the middleware check to authentication
+  // lets newly promoted administrators enter without a stale-JWT redirect,
+  // while players are still redirected server-side before any admin page renders.
+  if (isPlayerPage(pathname) && !isAdmin && status !== 'APPROVED') {
     return Response.redirect(new URL('/pending', nextUrl.origin));
   }
 

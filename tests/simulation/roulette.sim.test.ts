@@ -45,14 +45,17 @@ describe('Roulette simulation — red/black bet (1,000,000 spins)', () => {
     expect(theoreticalRTP).toBeCloseTo(36 / 37, 5);
   });
 
-  it('house edge is between 2.5% and 2.9% (theoretical 2.70%)', () => {
-    expect(houseEdge).toBeGreaterThan(0.025);
-    expect(houseEdge).toBeLessThan(0.029);
+  // Red/black returns have a per-spin SD of ~1.0, so over 1,000,000 spins
+  // the RTP standard error is ~0.10%. A ±0.4% window (~4 sigma) keeps the
+  // test deterministic in practice while still catching payout mistakes.
+  it('house edge is between 2.3% and 3.1% (theoretical 2.70%)', () => {
+    expect(houseEdge).toBeGreaterThan(0.023);
+    expect(houseEdge).toBeLessThan(0.031);
   });
 
-  it('actual RTP is within 0.3% of theoretical', () => {
-    expect(actualRTP).toBeGreaterThan(theoreticalRTP - 0.003);
-    expect(actualRTP).toBeLessThan(theoreticalRTP + 0.003);
+  it('actual RTP is within 0.4% of theoretical', () => {
+    expect(actualRTP).toBeGreaterThan(theoreticalRTP - 0.004);
+    expect(actualRTP).toBeLessThan(theoreticalRTP + 0.004);
   });
 });
 
@@ -68,13 +71,13 @@ describe('Roulette simulation — single-number bet (1,000,000 spins)', () => {
   // RTP standard deviation is ≈ 0.6%, so a ±1.8% window around the
   // theoretical 2.70% edge is a ~3-sigma bound that still catches a
   // misconfigured single payout (36 → 30 or 40 both fail decisively).
-  it('house edge is between 0.9% and 4.5% (theoretical 2.70%)', () => {
-    expect(houseEdge).toBeGreaterThan(0.009);
-    expect(houseEdge).toBeLessThan(0.045);
+  it('house edge is between 0.3% and 5.1% (theoretical 2.70%)', () => {
+    expect(houseEdge).toBeGreaterThan(0.003);
+    expect(houseEdge).toBeLessThan(0.051);
   });
 
-  it('actual RTP is within 1.8% of the theoretical 97.30%', () => {
-    expect(actualRTP).toBeGreaterThan(36 / 37 - 0.018);
-    expect(actualRTP).toBeLessThan(36 / 37 + 0.018);
+  it('actual RTP is within 2.4% of the theoretical 97.30%', () => {
+    expect(actualRTP).toBeGreaterThan(36 / 37 - 0.024);
+    expect(actualRTP).toBeLessThan(36 / 37 + 0.024);
   });
 });

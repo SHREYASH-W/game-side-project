@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
+import { useAudio } from '@/components/audio/AudioProvider';
 
 const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
@@ -25,6 +26,7 @@ export default function SlotsPage() {
     maxBet: configuredMaxBet,
   } = useGameConfig('slots');
   const { error: toastError, success: toastSuccess } = useToast();
+  const { play: playAudio } = useAudio();
   const minBet = configuredMinBet ?? 1;
   const maxBet = configuredMaxBet ?? 350;
   const [amount, setAmount] = useState(10);
@@ -40,6 +42,7 @@ export default function SlotsPage() {
     setSpinning(true);
     setResult(null);
     setReelDone([false, false, false]);
+    playAudio('slots', 'bet');
 
     const key = `slots-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -61,17 +64,25 @@ export default function SlotsPage() {
       const serverReels = data.reels as [string, string, string];
 
       // Staggered reel stops
-      setTimeout(() => { setDisplayReels((r) => [serverReels[0], r[1], r[2]]); setReelDone([true, false, false]); }, 900);
-      setTimeout(() => { setDisplayReels((r) => [serverReels[0], serverReels[1], r[2]]); setReelDone([true, true, false]); }, 1400);
+      setTimeout(() => { setDisplayReels((r) => [serverReels[0], r[1], r[2]]); setReelDone([true, false, false]); playAudio('slots', 'reelStop'); }, 900);
+      setTimeout(() => { setDisplayReels((r) => [serverReels[0], serverReels[1], r[2]]); setReelDone([true, true, false]); playAudio('slots', 'reelStop'); }, 1400);
       setTimeout(() => {
         setDisplayReels(serverReels);
         setReelDone([true, true, true]);
+        playAudio('slots', 'reelStop');
         setSpinning(false);
         setResult({ payout: data.payout, jackpotHit: data.jackpotHit, newJackpot: data.newJackpot });
         setBalance(data.newBalance);
         if (data.newJackpot !== null) setJackpot(data.newJackpot);
-        if (data.jackpotHit) toastSuccess('🎉 JACKPOT!', `You hit the jackpot!`);
-        else if (data.payout > 0) toastSuccess('Winner!', `+${data.payout.toLocaleString('en-US')} credits`);
+        if (data.jackpotHit) {
+          playAudio('slots', 'bigWin');
+          toastSuccess('🎉 JACKPOT!', `You hit the jackpot!`);
+        } else if (data.payout > 0) {
+          playAudio('slots', 'win');
+          toastSuccess('Winner!', `+${data.payout.toLocaleString('en-US')} credits`);
+        } else {
+          playAudio('slots', 'lose');
+        }
       }, 1900);
     } catch {
       toastError('Network error', 'Could not reach the server.');
@@ -80,7 +91,7 @@ export default function SlotsPage() {
     } finally {
       setLoading(false);
     }
-  }, [amount, setBalance, toastError, toastSuccess]);
+  }, [amount, setBalance, toastError, toastSuccess, playAudio]);
 
   const isWin = result && result.payout > 0;
 

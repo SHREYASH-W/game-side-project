@@ -36,7 +36,7 @@ export default async function DesignPreviewPage() {
     where: { id: session.user.id },
     select: { role: true },
   });
-  if (!user || user.role !== 'ADMIN') redirect('/login');
+  if (!user || (user.role !== 'OWNER' && user.role !== 'ADMIN')) redirect('/login');
 
   return (
     <div className="min-h-screen bg-[color:var(--bg)] px-6 py-10 text-[color:var(--text)]">

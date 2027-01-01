@@ -46,7 +46,12 @@ export async function POST(request: NextRequest) {
     where: { id: { in: userIds } },
   });
 
-  const applicable = targets.filter((target) => !isPrimaryOwner(target));
+  const applicable = targets.filter(
+    (target) =>
+      !isPrimaryOwner(target) &&
+      target.role !== 'OWNER' &&
+      !(target.role === 'ADMIN' && admin.role !== 'OWNER'),
+  );
   const skipped = targets.length - applicable.length;
 
   const changed = applicable.filter((target) => target.status !== nextStatus);

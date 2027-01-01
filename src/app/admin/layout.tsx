@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { isAdminRole, isOwnerRole } from '@/lib/session-guards';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 
@@ -14,11 +15,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     select: { id: true, username: true, role: true },
   });
 
-  if (!user || user.role !== 'ADMIN') redirect('/casino');
+  if (!user || !isAdminRole(user.role)) redirect('/casino');
+  const isOwner = isOwnerRole(user.role);
 
   return (
     <div className="flex min-h-screen bg-[color:var(--bg)]">
-      <AdminSidebar />
+      <AdminSidebar isOwner={isOwner} />
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">

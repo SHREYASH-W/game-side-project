@@ -197,7 +197,7 @@ export const RiskEngine = {
     total: number;
     unsettledWagers: { blackjack: number; crash: number; prediction: number };
   }> {
-    const [blackjack, blackjackBets, crash, crashBets, predictionMarkets, predictionOrders, pokerTables] = await Promise.all([
+    const [blackjack, blackjackBets, crash, crashBets, predictionPools, pokerTables] = await Promise.all([
       RiskEngine.getExposure('blackjack'),
       prisma.bet.aggregate({
         where: { session: { endedAt: null, gameSlug: 'blackjack' } },
@@ -208,13 +208,10 @@ export const RiskEngine = {
         where: { status: 'ACTIVE', round: { status: { in: ['BETTING', 'RUNNING'] } } },
         _sum: { amount: true },
       }),
-      prisma.predictionMarket.aggregate({
-        where: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED'] } },
-        _sum: { collateral: true },
-      }),
-      prisma.predictionOrder.aggregate({
-        where: { status: 'OPEN', side: 'BUY', market: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED'] } } },
-        _sum: { reservedGold: true },
+      // Player-funded pari-mutuel stakes held by unresolved prediction events.
+      prisma.predictionPool.aggregate({
+        where: { event: { status: { in: ['OPEN', 'PAUSED', 'CLOSED', 'RESOLVING'] } } },
+        _sum: { totalStaked: true },
       }),
       prisma.pokerTable.findMany({ select: { state: true } }),
     ]);
@@ -230,8 +227,8 @@ export const RiskEngine = {
       return total + stacks + pot;
     }, 0);
 
-    const predictionCollateral = predictionMarkets._sum.collateral ?? 0;
-    const predictionOrderReserve = predictionOrders._sum.reservedGold ?? 0;
+    const predictionCollateral = predictionPools._sum.totalStaked ?? 0;
+    const predictionOrderReserve = 0;
     const unsettledWagers = {
       blackjack: blackjackBets._sum.amount ?? 0,
       crash: crashBets._sum.amount ?? 0,

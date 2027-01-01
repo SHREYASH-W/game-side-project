@@ -9,10 +9,11 @@ import clsx from 'clsx';
 
 import {
   BarChart3, Bell, ChevronDown, Cherry, Circle, Club, Coins, Dices, LayoutDashboard, LogOut,
-  Menu, Receipt, Settings, ShieldCheck, Spade, Trophy, User, Zap,
+  Menu, Receipt, Settings, ShieldCheck, Spade, Trophy, User, Volume2, VolumeX, Zap,
 } from '@/components/ui/Icons';
 import { Badge } from '@/components/ui/Badge';
 import { useBalance } from '@/hooks/use-balance';
+import { useAudio } from '@/components/audio/AudioProvider';
 import { MobileDrawer } from './MobileDrawer';
 
 interface NotificationItem {
@@ -45,7 +46,7 @@ const ALL_NAV_ITEMS = [
   { href: '/casino/coinflip',  label: 'Coin Flip',   Icon: Coins    },
   { href: '/casino/poker',     label: 'Poker',       Icon: Spade    },
   { href: '/casino/crash',      label: 'Flightline',   Icon: Zap     },
-  { href: '/casino/prediction', label: 'Prediction Exchange', Icon: BarChart3 },
+  { href: '/casino/prediction', label: 'Prediction', Icon: BarChart3 },
   { href: '/leaderboard',      label: 'Leaderboard', Icon: Trophy   },
 ];
 
@@ -71,6 +72,7 @@ export function SiteHeader({
   const pathname = usePathname();
   const router = useRouter();
   const { balance, refetch, loading } = useBalance(initialBalance);
+  const { settings: audioSettings, openSettings: openSoundSettings } = useAudio();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
@@ -196,6 +198,23 @@ export function SiteHeader({
 
         {/* Right cluster */}
         <div className="flex shrink-0 items-center gap-2">
+
+          {/* Sound settings */}
+          <button
+            type="button"
+            title="Sound settings"
+            aria-label="Sound settings"
+            aria-haspopup="dialog"
+            onClick={openSoundSettings}
+            className={clsx(
+              'flex h-9 w-9 items-center justify-center rounded-full border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent-rgb)/0.65)]',
+              audioSettings.muted
+                ? 'border-[rgb(var(--danger-rgb)/0.35)] bg-[rgb(var(--danger-rgb)/0.08)] text-[color:var(--danger)] hover:border-[rgb(var(--danger-rgb)/0.6)]'
+                : 'border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] hover:border-[rgb(var(--accent-rgb)/0.5)] hover:text-[color:var(--accent)]',
+            )}
+          >
+            {audioSettings.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+          </button>
 
           {/* Notification bell */}
           <div className="relative" ref={bellRef}>
@@ -362,6 +381,8 @@ export function SiteHeader({
         isAdmin={isAdmin}
         balance={balance}
         username={username}
+        soundMuted={audioSettings.muted}
+        onOpenSoundSettings={openSoundSettings}
       />
     </header>
   );

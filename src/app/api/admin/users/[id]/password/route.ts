@@ -27,9 +27,18 @@ export async function POST(
   }
 
   const { id } = await context.params;
-  const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+  const target = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, role: true, username: true },
+  });
   if (!target) {
     return NextResponse.json({ error: 'user_not_found' }, { status: 404 });
+  }
+  if (
+    (target.role === 'OWNER' && target.id !== admin.id) ||
+    (target.role === 'ADMIN' && admin.role !== 'OWNER')
+  ) {
+    return NextResponse.json({ error: 'owner_role_required' }, { status: 403 });
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);

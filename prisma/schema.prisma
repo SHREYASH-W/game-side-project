@@ -9,6 +9,7 @@ datasource db {
 }
 
 enum Role {
+  OWNER
   ADMIN
   PLAYER
 }
@@ -40,6 +41,9 @@ model User {
   status       UserStatus    @default(PENDING)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+  promotedAt   DateTime?
+  promotedById String?
+  lastLoginAt  DateTime?
 
   profile               PlayerProfile?
   balance               CreditBalance?
@@ -63,6 +67,14 @@ model User {
   predictionActions     PredictionAction[]
   predictionBuyTrades   PredictionTrade[] @relation("PredictionTradeBuyer")
   predictionSellTrades  PredictionTrade[] @relation("PredictionTradeSeller")
+
+  promotedBy                User?                  @relation("UserPromotedBy", fields: [promotedById], references: [id], onDelete: SetNull)
+  promotedUsers             User[]                 @relation("UserPromotedBy")
+  predictionEventsCreated   PredictionEvent[]      @relation("PredictionEventCreator")
+  predictionEventsResolved  PredictionEvent[]      @relation("PredictionEventResolver")
+  predictionBets            PredictionBet[]
+  predictionSettlements     PredictionSettlement[]
+  predictionAdminActions    PredictionAdminAction[]
 
   @@index([status])
 }
@@ -377,6 +389,126 @@ model PredictionAction {
 
   @@index([marketId, createdAt])
   @@index([userId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Parlamentum Prediction Game (YES/NO pari-mutuel pools)
+// ---------------------------------------------------------------------------
+
+model PredictionEvent {
+  id                  String    @id @default(cuid())
+  title               String
+  description         String
+  category            String
+  status              String    @default("DRAFT")
+  yesCriteria         String
+  noCriteria          String
+  resolutionSource    String
+  opensAt             DateTime
+  closesAt            DateTime
+  resolutionDeadline  DateTime
+  commissionRate      Float     @default(0.04)
+  minBet              Int?
+  maxBet              Int?
+  maxTotalStakePerUser Int?
+  maxTotalPool        Int?
+  winningSide         String?
+  resolutionNotes     String?
+  voidReason          String?
+  createdById         String
+  resolvedById        String?
+  publishedAt         DateTime?
+  closedAt            DateTime?
+  resolvedAt          DateTime?
+  settledAt           DateTime?
+  firstBetAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  creator      User                     @relation("PredictionEventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  resolver     User?                    @relation("PredictionEventResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+  pools        PredictionPool[]
+  bets         PredictionBet[]
+  settlements  PredictionSettlement[]
+  adminActions PredictionAdminAction[]
+
+  @@map("PredictionEvents")
+  @@index([status, closesAt])
+  @@index([category, status])
+  @@index([createdById, createdAt])
+}
+
+model PredictionPool {
+  id          String   @id @default(cuid())
+  eventId     String
+  side        String
+  totalStaked Int      @default(0)
+  betCount    Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  event PredictionEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, side])
+  @@map("PredictionPools")
+}
+
+model PredictionBet {
+  id             String    @id @default(cuid())
+  eventId        String
+  userId         String
+  side           String
+  amount         Int
+  status         String    @default("ACTIVE")
+  payout         Int       @default(0)
+  idempotencyKey String    @unique
+  settledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  event PredictionEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  user  User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@map("PredictionBets")
+  @@index([eventId, side])
+  @@index([eventId, userId])
+  @@index([userId, createdAt])
+}
+
+model PredictionSettlement {
+  id                  String   @id @default(cuid())
+  eventId             String   @unique
+  outcome             String
+  refunded            Boolean  @default(false)
+  totalPool           Int
+  houseFee            Int
+  distributablePool   Int
+  totalWinningStake   Int      @default(0)
+  paidOutTotal        Int      @default(0)
+  refundedTotal       Int      @default(0)
+  commissionRate      Float
+  notes               String?
+  settledById         String?
+  createdAt           DateTime @default(now())
+
+  event     PredictionEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  settledBy User?           @relation(fields: [settledById], references: [id], onDelete: SetNull)
+
+  @@map("PredictionSettlements")
+}
+
+model PredictionAdminAction {
+  id        String   @id @default(cuid())
+  eventId   String?
+  adminId   String?
+  action    String
+  details   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  event PredictionEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  admin User?            @relation(fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@map("PredictionAdminActions")
+  @@index([eventId, createdAt])
+  @@index([adminId, createdAt])
 }
 
 model AdminAction {

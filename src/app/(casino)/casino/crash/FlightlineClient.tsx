@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Coins, ShieldCheck, TrendingUp } from '@/components/ui/Icons';
 import { useBalance } from '@/hooks/use-balance';
+import { useAudio } from '@/components/audio/AudioProvider';
 
 interface CrashBet {
   id: string;
@@ -49,6 +50,7 @@ function multiplierLabel(amount: number) { return `${Math.max(1, amount).toFixed
 
 export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBalance: number; minBet: number; maxBet: number }) {
   const { balance, setBalance, refetch } = useBalance(initialBalance);
+  const { play: playAudio } = useAudio();
   const [state, setState] = useState<CrashState | null>(null);
   const [amount, setAmount] = useState(String(minBet));
   const [autoCashout, setAutoCashout] = useState('');
@@ -62,6 +64,8 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
   const visualMultiplierRef = useRef(1);
   const planeRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number>(0);
+  const prevRoundRef = useRef<{ id: string; status: string } | null>(null);
+  const tickSecondRef = useRef(-1);
 
   const refresh = useCallback(async () => {
     try {
@@ -128,6 +132,37 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
   const planeY = 235 - flightProgress * 178;
   const flightPath = `M 28 235 C 200 232, ${Math.max(200, planeX - 160)} ${Math.max(65, planeY + 55)}, ${planeX} ${planeY}`;
 
+  // Round lifecycle cues: take-off and crash.
+  useEffect(() => {
+    if (!round) {
+      prevRoundRef.current = null;
+      return;
+    }
+    const prev = prevRoundRef.current;
+    if (prev && prev.id === round.id && prev.status !== round.status) {
+      if (round.status === 'RUNNING') playAudio('crash', 'bet');
+      if (round.status === 'CRASHED') playAudio('crash', 'crash');
+    }
+    prevRoundRef.current = { id: round.id, status: round.status };
+  }, [round, playAudio]);
+
+  // Subtle multiplier tick once per whole multiplier while climbing.
+  useEffect(() => {
+    if (!isRunning) {
+      tickSecondRef.current = -1;
+      return;
+    }
+    const second = Math.floor(displayMultiplier);
+    if (tickSecondRef.current === -1) {
+      tickSecondRef.current = second;
+      return;
+    }
+    if (second > tickSecondRef.current) {
+      tickSecondRef.current = second;
+      playAudio('crash', 'tick');
+    }
+  }, [displayMultiplier, isRunning, playAudio]);
+
   const placeBet = async () => {
     if (!round || busy) return;
     const stake = Number(amount);
@@ -151,6 +186,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
       if (!response.ok) throw new Error(data.message ?? 'Bet was not accepted.');
       setBalance(data.balance);
       setMessage('Bet locked in. The flight outcome is already committed.');
+      playAudio('crash', 'bet');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Bet was not accepted.');
@@ -170,6 +206,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
       if (!response.ok) throw new Error(data.message ?? 'Cashout was not accepted.');
       setBalance(data.balance);
       setMessage(`Cashed out at ${multiplierLabel(data.multiplier)} · ${gold(data.payout)} gold returned.`);
+      playAudio('crash', 'cashout');
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cashout was not accepted.');

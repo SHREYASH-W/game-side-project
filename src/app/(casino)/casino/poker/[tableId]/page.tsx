@@ -15,6 +15,7 @@ import {
 } from '@/hooks/use-table-socket';
 import { formatCredits } from '@/components/games/roulette/roulette-constants';
 import { Button } from '@/components/ui/Button';
+import { useAudio } from '@/components/audio/AudioProvider';
 
 const Poker3DScene = dynamic(
   () => import('@/components/games/cards/Poker3D').then((m) => m.Poker3D),
@@ -130,6 +131,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const { tableId } = use(params);
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { play: playAudio } = useAudio();
 
   const rawBuyIn = Number(searchParams.get('buyIn') ?? '500');
   const buyIn = Number.isFinite(rawBuyIn) && rawBuyIn > 0 ? Math.floor(rawBuyIn) : 500;
@@ -155,6 +157,12 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const [chatSeen, setChatSeen] = useState(0);
   const [betAmount, setBetAmount] = useState(0);
   const chatListRef = useRef<HTMLDivElement>(null);
+  const prevTableRef = useRef<{
+    handNo: number;
+    phase: string;
+    board: number;
+    myTurn: boolean;
+  } | null>(null);
 
   const activePhase = Boolean(tableState && ACTIVE_PHASES.has(tableState.phase));
 
@@ -272,6 +280,45 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
     [tableState],
   );
 
+  useEffect(() => {
+    if (!tableState) {
+      prevTableRef.current = null;
+      return;
+    }
+    const prev = prevTableRef.current;
+    const board = tableState.community?.length ?? 0;
+    const phase = tableState.phase;
+    const handNo = tableState.handNo;
+
+    if (prev) {
+      if (prev.handNo !== handNo) {
+        playAudio('poker', 'deal');
+      } else if (board > prev.board) {
+        const newCards = Math.min(3, board - prev.board);
+        for (let i = 0; i < newCards; i++) playAudio('poker', 'card');
+      }
+
+      if (prev.phase !== 'showdown' && phase === 'showdown') {
+        const viewerId = viewerSeat?.userId;
+        if (viewerId && showdown) {
+          if (showdown.winners.some((winner) => winner.id === viewerId)) {
+            playAudio('poker', 'win');
+          } else if (viewerSeat?.folded) {
+            playAudio('poker', 'fold');
+          } else {
+            playAudio('poker', 'lose');
+          }
+        }
+      }
+
+      if (!prev.myTurn && isMyTurn) {
+        playAudio('poker', 'turn');
+      }
+    }
+
+    prevTableRef.current = { handNo, phase, board, myTurn: isMyTurn };
+  }, [tableState, viewerSeat, showdown, isMyTurn, playAudio]);
+
   const unreadChat = showChat ? 0 : Math.max(0, chat.length - chatSeen);
 
   useEffect(() => {
@@ -318,20 +365,23 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   const submitAction = useCallback(
     (action: 'fold' | 'check' | 'call') => {
       if (pending || !isMyTurn) return;
+      playAudio('poker', action === 'fold' ? 'fold' : 'click');
       void act(action);
     },
-    [act, isMyTurn, pending],
+    [act, isMyTurn, pending, playAudio],
   );
 
   const submitWager = useCallback(() => {
     if (pending || !wagerValid || !canWager) return;
+    playAudio('poker', 'chip', { value: Math.floor(betAmount) });
     void act(isRaise ? 'raise' : 'bet', Math.floor(betAmount));
-  }, [act, betAmount, canWager, isRaise, pending, wagerValid]);
+  }, [act, betAmount, canWager, isRaise, pending, wagerValid, playAudio]);
 
   const handleNextHand = useCallback(() => {
     if (pending) return;
+    playAudio('poker', 'click');
     void nextHand();
-  }, [nextHand, pending]);
+  }, [nextHand, pending, playAudio]);
 
   if (!tableState && (status === 'connecting' || status === 'disconnected')) {
     return (

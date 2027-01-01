@@ -48,9 +48,16 @@ export async function POST(
     return NextResponse.json({ error: 'user_not_found' }, { status: 404 });
   }
 
-  if (isPrimaryOwner(target)) {
+  if (isPrimaryOwner(target) || target.role === 'OWNER') {
     return NextResponse.json(
       { error: 'primary owner cannot be modified' },
+      { status: 403 },
+    );
+  }
+  // Only the owner can change the status of another administrator account.
+  if (target.role === 'ADMIN' && admin.role !== 'OWNER') {
+    return NextResponse.json(
+      { error: 'owner_role_required' },
       { status: 403 },
     );
   }

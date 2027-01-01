@@ -109,11 +109,22 @@ export const pokerConfigSchema = z.object({
 
 export type PokerConfig = z.infer<typeof pokerConfigSchema>;
 
+export const PREDICTION_CATEGORIES = [
+  'POLITICS',
+  'MILITARY',
+  'ECONOMY',
+  'WORLD EVENTS',
+  'COMMUNITY',
+] as const;
+
+export const PREDICTION_MIN_COMMISSION = 0.02;
+export const PREDICTION_MAX_COMMISSION = 0.08;
+export const PREDICTION_DEFAULT_COMMISSION = 0.04;
+
 export const predictionConfigSchema = z.object({
-  tradingFeeRate: z.number().min(0.0025).max(0.02).default(0.01),
-  maxOrderSize: z.number().int().positive().max(100000).default(10000),
-  minPrice: z.number().min(0.01).max(0.49).default(0.01),
-  maxPrice: z.number().min(0.51).max(0.99).default(0.99),
+  // House commission retained from the total pari-mutuel pool (2%–8%).
+  commissionRate: z.number().min(PREDICTION_MIN_COMMISSION).max(PREDICTION_MAX_COMMISSION).default(PREDICTION_DEFAULT_COMMISSION),
+  categories: z.array(z.string().trim().min(1).max(40)).min(1).max(30).default([...PREDICTION_CATEGORIES]),
 });
 export type PredictionConfig = z.infer<typeof predictionConfigSchema>;
 
