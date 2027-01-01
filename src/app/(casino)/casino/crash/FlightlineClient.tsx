@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 
 import { Button } from '@/components/ui/Button';
@@ -58,6 +58,11 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
   const [localNow, setLocalNow] = useState(Date.now());
   const [serverOffset, setServerOffset] = useState(0);
 
+  // Smooth visual multiplier (client-side animation only; server settles cashouts).
+  const visualMultiplierRef = useRef(1);
+  const planeRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number>(0);
+
   const refresh = useCallback(async () => {
     try {
       const response = await fetch('/api/games/crash/state', { cache: 'no-store' });
@@ -78,6 +83,30 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
     const tick = window.setInterval(() => setLocalNow(Date.now()), 50);
     return () => { window.clearInterval(poll); window.clearInterval(tick); };
   }, [refresh]);
+
+  // Smoothly interpolate the visual multiplier toward the server-computed value.
+  useEffect(() => {
+    const round = state?.round;
+    const serverClock = localNow + serverOffset;
+    let target = 1;
+    if (round?.status === 'CRASHED') {
+      target = round.crashPoint ?? 1;
+    } else if (round?.startedAt && round.status === 'RUNNING') {
+      const elapsed = Math.max(0, (serverClock - new Date(round.startedAt).getTime()) / 1000);
+      target = Math.min(round.maxMultiplier, Math.exp(round.growthRate * elapsed));
+    }
+
+    const step = () => {
+      visualMultiplierRef.current += (target - visualMultiplierRef.current) * 0.18;
+      if (planeRef.current) {
+        const progress = Math.min(1, Math.max(0, Math.log(Math.max(1, visualMultiplierRef.current)) / Math.log(Math.max(2, round?.maxMultiplier ?? 1000))));
+        planeRef.current.style.transform = `translateX(${28 + progress * 640}px) translateY(${235 - progress * 178}px)`;
+      }
+      rafRef.current = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [state?.round, localNow, serverOffset]);
 
   const round = state?.round ?? null;
   const ownBet = state?.myBet ?? null;
@@ -172,11 +201,24 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
               <div className="absolute inset-0 opacity-35" style={{ backgroundImage: 'linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px)', backgroundSize: '42px 42px' }} />
               <div className="absolute inset-x-0 top-4 text-center"><p className={clsx('font-mono text-5xl font-black tracking-tight sm:text-7xl', round.status === 'CRASHED' ? 'text-[color:var(--danger)]' : 'text-[color:var(--text)]')}>{round.status === 'CRASHED' ? `${round.crashPoint?.toFixed(2)}×` : isRunning ? multiplierLabel(displayMultiplier) : '—.——×'}</p><p className="mt-2 text-[9px] font-semibold uppercase tracking-[0.25em] text-white/45">{round.status === 'CRASHED' ? 'Flight ended' : isRunning ? 'Live multiplier · server settles cashouts' : 'Next flight preparing'}</p></div>
               <svg viewBox="0 0 700 270" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-label="Live flight multiplier path">
-                <defs><linearGradient id="flightline-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28"/><stop offset="100%" stopColor="var(--accent)" stopOpacity="0"/></linearGradient></defs>
+                <defs>
+                  <linearGradient id="flightline-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28"/><stop offset="100%" stopColor="var(--accent)" stopOpacity="0"/></linearGradient>
+                </defs>
                 <path d={`${flightPath} L ${planeX} 270 L 28 270 Z`} fill="url(#flightline-fill)" />
                 <path d={flightPath} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
-                {isRunning && <g transform={`translate(${planeX} ${planeY}) rotate(-18)`}><path d="M -13 1 L 7 -2 L 15 0 L 7 3 L -13 2 L -17 6 L -19 6 L -17 1 L -20 -2 L -18 -3 Z" fill="#f3e5c4"/><circle cx="3" cy="0" r="1.2" fill="#9f7b37"/></g>}
-                {round.status === 'CRASHED' && <g transform={`translate(${Math.min(690, planeX)} ${planeY})`}><circle r="12" fill="none" stroke="#e5484d" strokeWidth="2"/><path d="M -6 -6 L 6 6 M 6 -6 L -6 6" stroke="#e5484d" strokeWidth="2"/></g>}
+                {/* Smooth aircraft sprite driven by requestAnimationFrame for buttery motion. */}
+                {isRunning && planeRef && (
+                  <div ref={planeRef} className="absolute top-0 left-0 pointer-events-none" style={{ position: 'absolute', transformOrigin: 'center' }}>
+                    <svg width="24" height="14" viewBox="0 0 24 14" fill="none">
+                      <path d="M 2 12 L 18 12 L 18 10 L 20 7 L 18 4 L 18 2 L 2 2 L 2 12 Z" fill="#f3e5c4" stroke="#c9b27d" strokeWidth="0.5"/>
+                      <path d="M 18 7 L 24 7 L 20 9 L 18 7 Z" fill="#f3e5c4"/>
+                      <circle cx="11" cy="7" r="1" fill="#9f7b37"/>
+                    </svg>
+                    {round.status === 'CRASHED' && (
+                      <div className="absolute -top-4 -left-2 animate-pulse rounded-full border-2 border-[#e5484d]/60 bg-[#e5484d]/10"></div>
+                    )}
+                  </div>
+                )}
               </svg>
               <div className="absolute bottom-3 left-4 flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-wider text-white/40"><TrendingUp size={12} /> Exponential flight curve</div>
               <div className="absolute bottom-3 right-4 text-[9px] font-mono text-white/40">max {round.maxMultiplier.toFixed(0)}×</div>
