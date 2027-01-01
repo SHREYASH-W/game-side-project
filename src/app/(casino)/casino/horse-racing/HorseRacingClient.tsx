@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 
-import { HorseRaceTrack3D } from '@/components/games/horse-racing/HorseRaceTrack3D';
+import { HorseRaceTrack3D, HorseRaceFullScreen } from '@/components/games/horse-racing/HorseRaceTrack3D';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Coins, ShieldCheck, Trophy } from '@/components/ui/Icons';
@@ -90,6 +90,8 @@ export function HorseRacingClient({ initialBalance, minBet, maxBet, bettingSecon
   const [secondHorseId, setSecondHorseId] = useState('');
   const [amount, setAmount] = useState(String(minBet));
   const [clock, setClock] = useState(Date.now());
+  const [fullScreen, setFullScreen] = useState(false);
+  const raceStartedRef = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -129,6 +131,18 @@ export function HorseRacingClient({ initialBalance, minBet, maxBet, bettingSecon
       ? state.probabilities[betType.toLowerCase() as 'win' | 'place' | 'show'][selectedHorse.id] ?? null
       : null;
   const active = race?.status === 'BETTING' && Boolean(state?.acceptingBets);
+  const isRunning = race?.status === 'RUNNING';
+
+  // Track when race transitions to running so we can prompt full screen.
+  useEffect(() => {
+    if (isRunning && !raceStartedRef.current) {
+      raceStartedRef.current = true;
+    }
+    if (!isRunning) {
+      raceStartedRef.current = false;
+      setFullScreen(false);
+    }
+  }, [isRunning]);
 
   useEffect(() => {
     if (!raceHorses?.length) return;
@@ -199,6 +213,19 @@ export function HorseRacingClient({ initialBalance, minBet, maxBet, bettingSecon
     return <Card className="p-8 text-center"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--accent)]">Parlamentum Racing Club</p><h1 className="mt-3 text-3xl font-bold text-[color:var(--text)]">Racing is at the gates</h1><p className="mt-2 text-sm text-[color:var(--text-muted)]">Horse racing is temporarily closed. Check back for the next meet.</p></Card>;
   }
 
+  // Full screen race viewer while the race is running.
+  if (fullScreen && race && race.horses) {
+    return (
+      <HorseRaceFullScreen
+        horses={race.horses}
+        finishOrder={race.finishOrder}
+        startedAt={race.startedAt}
+        raceSeconds={raceSeconds}
+        onExit={() => setFullScreen(false)}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6 sm:space-y-8">
       <section
@@ -237,7 +264,14 @@ export function HorseRacingClient({ initialBalance, minBet, maxBet, bettingSecon
                 </div>
               </div>
               <div className="relative">
-                <HorseRaceTrack3D horses={race.horses} finishOrder={race.finishOrder} startedAt={race.startedAt} raceSeconds={raceSeconds} />
+                <HorseRaceTrack3D
+                  horses={race.horses}
+                  finishOrder={race.finishOrder}
+                  startedAt={race.startedAt}
+                  raceSeconds={raceSeconds}
+                  onRaceFinish={() => {}}
+                  fullScreen={fullScreen}
+                />
                 <div className="pointer-events-none absolute left-3 top-3 rounded-lg border border-white/10 bg-black/45 px-3 py-2 backdrop-blur-md">
                   <p className="text-[9px] uppercase tracking-[0.2em] text-white/55">Pool total</p>
                   <p className="mt-0.5 text-sm font-bold tabular-nums text-white">{formatGold(currentPool)} <span className="text-[10px] font-medium text-[#d6b66e]">gold</span></p>
@@ -247,6 +281,15 @@ export function HorseRacingClient({ initialBalance, minBet, maxBet, bettingSecon
                     <p className="text-[9px] uppercase tracking-[0.2em] text-[color:var(--accent)]">Finish order locked</p>
                     <p className="mt-0.5 text-xs font-semibold text-white">Live animation matches the committed result</p>
                   </div>
+                )}
+                {/* Full screen toggle when race starts running */}
+                {isRunning && !fullScreen && (
+                  <button
+                    onClick={() => setFullScreen(true)}
+                    className="absolute right-3 bottom-3 z-20 flex items-center gap-2 rounded-xl border border-white/20 bg-black/60 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10 transition-all backdrop-blur-sm"
+                  >
+                    Watch full screen
+                  </button>
                 )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] px-4 py-3 sm:px-5">
