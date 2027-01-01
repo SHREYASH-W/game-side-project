@@ -1,6 +1,7 @@
 'use client';
 
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -13,14 +14,15 @@ import {
   type PokerTableState,
 } from '@/hooks/use-table-socket';
 import { formatCredits } from '@/components/games/roulette/roulette-constants';
+import { Button } from '@/components/ui/Button';
 
 const Poker3DScene = dynamic(
   () => import('@/components/games/cards/Poker3D').then((m) => m.Poker3D),
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[430px] w-full items-center justify-center rounded-2xl border border-gold/25 bg-[radial-gradient(ellipse_at_50%_20%,#2a1710_0%,#0b0607_65%)] sm:h-[500px] lg:h-[560px]">
-        <span className="flex items-center gap-3 text-sm font-medium text-gold">
+      <div className="flex h-[430px] w-full items-center justify-center rounded-2xl border border-gold/25 bg-[radial-gradient(ellipse_at_50%_20%,rgb(var(--accent-rgb)/0.15)_0%,rgb(var(--bg-rgb)/0.95)_65%)] sm:h-[500px] lg:h-[560px]">
+        <span className="flex items-center gap-3 text-sm font-medium text-[color:var(--accent)]">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           Preparing the table…
         </span>
@@ -334,7 +336,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   if (!tableState && (status === 'connecting' || status === 'disconnected')) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <p className="text-white/60">Connecting to table…</p>
+        <p className="text-[color:var(--text-muted)]">Connecting to table…</p>
       </div>
     );
   }
@@ -342,15 +344,11 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
   if (!tableState && status === 'error') {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-4">
-        <p className="text-red-400">Table error: {socketError ?? 'Could not join table.'}</p>
+        <p className="text-[color:var(--danger)]">Table error: {socketError ?? 'Could not join table.'}</p>
         <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-semibold text-gold transition-colors hover:bg-gold/20"
-          >
+          <Button variant="primary" size="sm" onClick={retry}>
             Try again
-          </button>
+          </Button>
           <button
             type="button"
             onClick={() => router.push('/casino/poker')}
@@ -380,8 +378,16 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold text-gold">{tableState.name}</h1>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-white/50">
+          <h1 className="text-2xl font-extrabold uppercase tracking-[0.15em] text-[color:var(--accent)] sm:text-3xl">
+            {tableState.name}
+          </h1>
+          <Link
+            href="/casino/poker"
+            className="text-[11px] uppercase tracking-[0.25em] text-[color:var(--text-muted)] transition-colors hover:text-[color:var(--accent)]"
+          >
+            Casino / Poker Table
+          </Link>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[color:var(--text-muted)]">
             <span className="capitalize">{phaseLabel}</span>
             <span aria-hidden>·</span>
             <span>Hand #{tableState.handNo}</span>
@@ -397,52 +403,48 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
             <span>{fundedCount}/{tableState.maxSeats} players</span>
           </p>
           {typeof tableState.rakePercent === 'number' && tableState.rakePercent > 0 && (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-[rgb(var(--text-muted-rgb)/0.8)]">
               Table rake: {(tableState.rakePercent * 100).toFixed(1)}% of pot · max{' '}
               {formatCredits(tableState.rakeCap ?? 0)} cr
             </p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setShowChat((v) => !v)}
-            className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white/70 transition-colors hover:bg-white/10"
             aria-expanded={showChat}
           >
             Chat{unreadChat > 0 ? ` (${unreadChat})` : ''}
-          </button>
+          </Button>
           {canDelete && (
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="sm"
               onClick={() => void handleDelete()}
               disabled={busy}
-              className="rounded-lg border border-red-500/40 px-4 py-2 text-sm text-red-400 transition-colors hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {pending === 'delete' ? 'Deleting…' : 'Delete Table'}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => void handleLeave()}
             disabled={busy}
-            className="rounded-lg border border-white/20 px-4 py-2 text-sm text-white/70 transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {pending === 'leave' ? 'Leaving…' : 'Leave'}
-          </button>
+          </Button>
         </div>
       </div>
 
       {socketError && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-[color:var(--danger)]">
           <span>{socketError}</span>
-          <button
-            type="button"
-            onClick={retry}
-            className="rounded-md border border-red-400/40 px-3 py-1 text-xs font-semibold text-red-200 transition-colors hover:bg-red-500/20"
-          >
+          <Button variant="danger" size="sm" onClick={retry}>
             Reconnect
-          </button>
+          </Button>
         </div>
       )}
 
@@ -451,39 +453,39 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
         <Poker3DScene tableState={tableState} />
 
         <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
-          <div className="rounded-full border border-white/10 bg-black/65 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-lg backdrop-blur">
+          <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-[color:var(--text)] shadow-lg backdrop-blur">
             Pot {formatCredits(potTotal)}
           </div>
           {activePhase && currentBet > 0 && (
-            <div className="rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-xs font-semibold text-white/75 shadow-lg backdrop-blur">
+            <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] px-3 py-1.5 text-xs font-semibold text-[color:var(--text-muted)] shadow-lg backdrop-blur">
               Bet {formatCredits(currentBet)}
             </div>
           )}
           {isMyTurn && (
-            <div className="rounded-full border border-gold/30 bg-black/65 px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
+            <div className="rounded-full border border-gold/30 bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
               Your turn
             </div>
           )}
           {(tableState.handRake ?? 0) > 0 && activePhase && (
-            <div className="rounded-full border border-white/10 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-white/60 shadow-lg backdrop-blur">
+            <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.55)] px-3 py-1.5 text-[11px] font-medium text-[color:var(--text-muted)] shadow-lg backdrop-blur">
               Rake {formatCredits(tableState.handRake ?? 0)}
             </div>
           )}
         </div>
 
-        <div className="pointer-events-none absolute bottom-2 right-3 z-20 hidden text-[11px] text-white/35 sm:block">
+        <div className="pointer-events-none absolute bottom-2 right-3 z-20 hidden text-[11px] text-[color:var(--text-muted)] sm:block">
           Drag to rotate · Scroll to zoom
         </div>
       </div>
 
       {/* Viewer summary */}
       {viewerSeat && (
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-4 border-white/10 p-4">
+        <div className="glass-panel flex flex-wrap items-center justify-between gap-4 border-[color:var(--border)] p-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
               Your seat{viewerSeat.seatIndex === tableState.dealerButton ? ' · Dealer' : ''}
             </p>
-            <p className="mt-0.5 text-lg font-bold text-white">{viewerSeat.username}</p>
+            <p className="mt-0.5 text-lg font-bold text-[color:var(--text)]">{viewerSeat.username}</p>
             <p className="text-sm text-gold">
               {formatCredits(viewerSeat.stack)} credits
               {viewerSeat.allIn
@@ -494,12 +496,12 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-white/40">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
               Your hand
             </span>
             <div className="flex gap-1.5">
               {viewerSeat.folded ? (
-                <span className="text-xs text-white/40">Folded</span>
+                <span className="text-xs text-[color:var(--text-muted)]">Folded</span>
               ) : viewerSeat.holeCards && viewerSeat.holeCards.length > 0 ? (
                 viewerSeat.holeCards.map((card, i) => <MiniCard key={i} card={card} />)
               ) : activePhase ? (
@@ -508,7 +510,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
                   <MiniCard hidden />
                 </>
               ) : (
-                <span className="text-xs text-white/40">Waiting for next hand</span>
+                <span className="text-xs text-[color:var(--text-muted)]">Waiting for next hand</span>
               )}
             </div>
           </div>
@@ -528,7 +530,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
               🏆 {showdownHeadline}
             </p>
             {showdown && showdown.ranked.length === 0 && showdown.winners.length > 0 && (
-              <p className="mt-1 text-center text-sm text-white/60">
+              <p className="mt-1 text-center text-sm text-[color:var(--text-muted)]">
                 Uncontested pot — everyone else folded.
               </p>
             )}
@@ -541,10 +543,10 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
                       'rounded-lg border px-3 py-1.5 text-xs',
                       entry.won > 0
                         ? 'border-gold/40 bg-gold/10 text-gold'
-                        : 'border-white/10 bg-white/5 text-white/60',
+                        : 'border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.5)] text-[color:var(--text-muted)]',
                     )}
                   >
-                    <span className="font-semibold text-white/90">{entry.name}</span>
+                    <span className="font-semibold text-[color:var(--text)]">{entry.name}</span>
                     {' · '}
                     {entry.label}
                     {entry.won > 0 ? ` · +${formatCredits(entry.won)} cr` : ''}
@@ -553,7 +555,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
               </div>
             )}
             {showdown && showdown.totalRake > 0 && (
-              <p className="mt-2 text-center text-[11px] text-white/40">
+              <p className="mt-2 text-center text-[11px] text-[color:var(--text-muted)]">
                 Rake taken: {formatCredits(showdown.totalRake)} cr
               </p>
             )}
@@ -564,23 +566,23 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
       {/* Start next hand / waiting states */}
       {tableState.phase === 'showdown' && fundedCount >= 2 && (
         <div className="text-center">
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="lg"
             onClick={handleNextHand}
             disabled={busy}
-            className="rounded-xl bg-gold px-8 py-3 font-bold text-background transition-colors hover:bg-gold-light disabled:cursor-not-allowed disabled:opacity-50"
           >
             {pending === 'next-hand' ? 'Dealing…' : 'Deal Next Hand'}
-          </button>
+          </Button>
         </div>
       )}
       {tableState.phase === 'showdown' && fundedCount < 2 && (
-        <p className="text-center text-sm text-white/50">
+        <p className="text-center text-sm text-[color:var(--text-muted)]">
           Waiting for at least 2 players with chips to start the next hand.
         </p>
       )}
       {tableState.phase === 'waiting' && (
-        <p className="text-center text-sm text-white/50">
+        <p className="text-center text-sm text-[color:var(--text-muted)]">
           {fundedCount < 2
             ? 'Waiting for another player to join the table…'
             : 'Waiting for the hand to start…'}
@@ -598,7 +600,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-gold">Your Turn</p>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-[color:var(--text-muted)]">
                 {toCall > 0
                   ? `${formatCredits(toCall)} to call · Your stack ${formatCredits(viewerSeat.stack)}`
                   : `No bet to call · Your stack ${formatCredits(viewerSeat.stack)}`}
@@ -606,36 +608,33 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
+              <Button
+                variant="danger"
                 onClick={() => submitAction('fold')}
                 disabled={busy}
-                className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm font-bold text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Fold
-              </button>
+              </Button>
 
               {canCheck && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => submitAction('check')}
                   disabled={busy}
-                  className="rounded-lg border border-white/20 bg-white/5 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Check
-                </button>
+                </Button>
               )}
 
               {callAmount > 0 && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
                   onClick={() => submitAction('call')}
                   disabled={busy}
-                  className="rounded-lg border border-blue-400/40 bg-blue-400/10 px-4 py-2 text-sm font-bold text-blue-300 transition-colors hover:bg-blue-400/20 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Call {formatCredits(callAmount)}
                   {callAmount >= viewerSeat.stack ? ' (All-in)' : ''}
-                </button>
+                </Button>
               )}
 
               {canWager && (
@@ -643,7 +642,7 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
                   <div className="flex items-center gap-1.5">
                     <label
                       htmlFor="poker-wager"
-                      className="text-[11px] font-semibold uppercase tracking-wide text-white/40"
+                      className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--text-muted)]"
                     >
                       {isRaise ? 'Raise to' : 'Bet'}
                     </label>
@@ -671,37 +670,36 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
                         }
                       }}
                       disabled={busy}
-                      className="w-28 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:border-gold focus:outline-none disabled:opacity-50"
+                      className="w-28 rounded-lg border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] px-3 py-2 text-sm text-[color:var(--text)] focus:border-gold focus:outline-none disabled:opacity-50"
                     />
                   </div>
 
                   {quickSizes.map((size, index) => (
-                    <button
+                    <Button
                       key={`${size.label}-${index}`}
-                      type="button"
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setBetAmount(size.value)}
                       disabled={busy}
-                      className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-xs font-semibold text-white/70 transition-colors hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {size.label}
-                    </button>
+                    </Button>
                   ))}
 
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
                     onClick={submitWager}
                     disabled={busy || !wagerValid}
-                    className="rounded-lg border border-gold/40 bg-gold/15 px-4 py-2 text-sm font-bold text-gold transition-colors hover:bg-gold/25 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {isRaise
                       ? `Raise to ${formatCredits(Math.max(0, betAmount))}`
                       : `Bet ${formatCredits(Math.max(0, betAmount))}`}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
 
-            <p className="mt-2 text-[11px] text-white/40">
+            <p className="mt-2 text-[11px] text-[rgb(var(--text-muted-rgb)/0.8)]">
               {canWager
                 ? isRaise
                   ? `Minimum raise to ${formatCredits(minWager)} · Maximum ${formatCredits(maxWager)} (all-in)`
@@ -722,14 +720,14 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
           <h3 className="mb-3 text-sm font-bold text-gold">Table Chat</h3>
           <div
             ref={chatListRef}
-            className="mb-3 h-40 space-y-1.5 overflow-y-auto rounded-lg border border-white/5 bg-black/25 p-2.5"
+            className="mb-3 h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[rgb(var(--border-rgb)/0.5)] bg-[rgb(var(--bg-rgb)/0.35)] p-2.5"
           >
             {chat.length === 0 ? (
-              <p className="text-xs text-white/35">No messages yet.</p>
+              <p className="text-xs text-[rgb(var(--text-muted-rgb)/0.7)]">No messages yet.</p>
             ) : (
               chat.map((m, i) => (
-                <p key={`${m.at}-${m.userId}-${i}`} className="text-xs text-white/70">
-                  <span className="font-semibold text-white/90">{m.username}:</span> {m.message}
+                <p key={`${m.at}-${m.userId}-${i}`} className="text-xs text-[color:var(--text-muted)]">
+                  <span className="font-semibold text-[color:var(--text)]">{m.username}:</span> {m.message}
                 </p>
               ))
             )}
@@ -747,16 +745,16 @@ export default function PokerTablePage({ params }: { params: Promise<{ tableId: 
               }}
               placeholder="Say something…"
               maxLength={200}
-              className="flex-1 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:border-gold focus:outline-none"
+              className="flex-1 rounded-lg border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] px-3 py-2 text-sm text-[color:var(--text)] placeholder:text-[rgb(var(--text-muted-rgb)/0.7)] focus:border-gold focus:outline-none"
             />
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => void handleChat()}
               disabled={busy || !chatInput.trim()}
-              className="rounded-lg border border-gold/30 px-3 py-2 text-sm text-gold transition-colors hover:bg-gold/10 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {pending === 'chat' ? 'Sending…' : 'Send'}
-            </button>
+            </Button>
           </div>
         </div>
       )}

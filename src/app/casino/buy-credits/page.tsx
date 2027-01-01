@@ -2,7 +2,12 @@
 
 import { useState } from 'react';
 
-import { DollarSign, User } from '@/components/ui/Icons';
+import { User } from '@/components/ui/Icons';
+import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 
 const MAX_BUY = 50_000;
 
@@ -46,35 +51,30 @@ export default function BuyCreditsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">Buy Credits</h1>
-        <span className="text-xs text-white/40 uppercase tracking-wider">
-          Max {MAX_BUY.toLocaleString()} credits
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold uppercase tracking-[0.2em] text-[color:var(--accent)] sm:text-3xl">
+          Buy Credits
+        </h1>
+        <Badge variant="gold">Max {MAX_BUY.toLocaleString('en-US')} credits</Badge>
       </div>
 
-      <div className="rounded-xl border border-gold/15 bg-white/5 p-6 shadow-inner">
+      <Card className="p-6">
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-2 block text-sm text-white/60">
-              Your in-game username
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              maxLength={64}
-              placeholder="Enter your username"
-              className="w-full rounded-lg border border-white/20 bg-white/5 px-4 py-3 text-white focus:border-gold focus:outline-none"
-              disabled={status === 'loading'}
-            />
-          </div>
+          <Input
+            label="Your in-game username"
+            name="username"
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            maxLength={64}
+            placeholder="Enter your username"
+            disabled={status === 'loading'}
+          />
 
           <div>
-            <label className="mb-2 block text-sm text-white/60">
-              Credits to buy
-            </label>
-            <input
+            <Input
+              label="Credits to buy"
+              name="credits"
               type="number"
               value={credits}
               onChange={(e) => setCredits(e.target.value)}
@@ -82,54 +82,40 @@ export default function BuyCreditsPage() {
               max={String(MAX_BUY)}
               step="10"
               placeholder="e.g. 1000"
-              className="w-full rounded-lg border border-white/20 bg-white/5 px-4 py-3 text-white focus:border-gold focus:outline-none"
               disabled={status === 'loading'}
             />
-            <p className="mt-1 text-xs text-white/40">
-              {validCredits ? `Cost: ${gold.toLocaleString()} gold` : 'Enter a multiple of 10 credits'}
+            <p className="mt-1 text-xs text-[color:var(--text-muted)]">
+              {validCredits ? `Cost: ${gold.toLocaleString('en-US')} gold` : 'Enter a multiple of 10 credits'}
             </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={`
-              w-full rounded-xl px-6 py-3 font-bold text-center transition-all
-              ${canSubmit
-                ? 'bg-gold text-background shadow-[0_0_20px_rgba(201,168,76,0.4)] hover:bg-gold-light'
-                : 'bg-white/5 border border-white/10 text-white/40 cursor-not-allowed'}
-            `}
-          >
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!canSubmit}>
             {status === 'loading' ? 'Sending request…' : 'Request Purchase'}
-          </button>
+          </Button>
 
-          <p className="text-xs text-white/40">
-            10 credits = 1 gold · Max {MAX_BUY.toLocaleString()} credits ({(MAX_BUY / 10).toLocaleString()} gold)
+          <p className="text-xs text-[color:var(--text-muted)]">
+            10 credits = 1 gold · Max {MAX_BUY.toLocaleString('en-US')} credits ({(MAX_BUY / 10).toLocaleString('en-US')} gold)
           </p>
         </form>
-      </div>
+      </Card>
 
       {status !== 'idle' && (
-        <div className={`rounded-lg p-4 ${status === 'success'
-          ? 'border border-emerald/30 bg-emerald/10 text-emerald-300'
-          : 'border border-red/30 bg-red/10 text-red-300'}`}>
-          {statusMsg}
-        </div>
+        <Alert tone={status === 'success' ? 'success' : 'error'}>{statusMsg}</Alert>
       )}
 
-      <div className="rounded-lg border border-gold/20 bg-gold/[0.05] p-4">
-        <div className="flex items-start gap-3 mb-3">
-          <User size={18} className="text-gold mt-0.5" />
+      <Card className="border-[rgb(var(--accent-rgb)/0.25)] bg-[rgb(var(--accent-rgb)/0.05)] p-4">
+        <div className="mb-3 flex items-start gap-3">
+          <User size={18} className="mt-0.5 text-gold" />
           <div>
-            <p className="text-sm font-semibold text-white">Important</p>
-            <p className="text-xs text-white/50">
+            <p className="text-sm font-semibold text-[color:var(--text)]">Important</p>
+            <p className="text-xs text-[color:var(--text-muted)]">
               After submitting, message <b>shreyash</b> in the game to offer him a
               contract and arrange payment. An admin will allocate your credits once the
               contract is confirmed.
             </p>
           </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

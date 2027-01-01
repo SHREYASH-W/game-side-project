@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import clsx from 'clsx';
 
 import { GamePanel } from '@/components/games/GamePanel';
+import { GamePageHeader } from '@/components/games/GamePageHeader';
 import { ResultBanner } from '@/components/games/ResultBanner';
-import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
@@ -23,8 +25,8 @@ const Blackjack3D = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[430px] w-full items-center justify-center bg-[radial-gradient(ellipse_at_50%_20%,#2a1710_0%,#0b0607_65%)] sm:h-[520px] lg:h-[600px]">
-        <span className="flex items-center gap-3 text-sm font-medium text-gold">
+      <div className="flex h-[430px] w-full items-center justify-center bg-[radial-gradient(ellipse_at_50%_20%,rgb(var(--accent-rgb)/0.15)_0%,rgb(var(--bg-rgb)/0.95)_65%)] sm:h-[520px] lg:h-[600px]">
+        <span className="flex items-center gap-3 text-sm font-medium text-[color:var(--accent)]">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           Preparing the table…
         </span>
@@ -273,13 +275,10 @@ export default function BlackjackPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">BLACKJACK</h1>
-        <BalanceBadge balance={balance} />
-      </div>
+      <GamePageHeader emoji="🃏" title="Blackjack" breadcrumb="Blackjack" />
 
       {gameConfigError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-red-400">
+        <div className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-[color:var(--danger)]">
           Could not load blackjack configuration. Using default bet limits.
         </div>
       )}
@@ -297,7 +296,7 @@ export default function BlackjackPage() {
 
         <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2">
           {phase === 'done' ? (
-            <div className="rounded-full border border-white/15 bg-black/65 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-lg backdrop-blur">
+            <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-[color:var(--text)] shadow-lg backdrop-blur">
               Hand complete —{' '}
               {netResult > 0
                 ? `+${formatCredits(netResult)}`
@@ -308,14 +307,14 @@ export default function BlackjackPage() {
                     : 'break even'}
             </div>
           ) : phase === 'player' ? (
-            <div className="rounded-full border border-gold/25 bg-black/65 px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
+            <div className="rounded-full border border-gold/25 bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
               Your turn
               {playerHands.length > 1
                 ? ` — Hand ${currentHandIndex + 1} of ${playerHands.length}`
                 : ''}
             </div>
           ) : (
-            <div className="rounded-full border border-white/10 bg-black/55 px-3 py-1.5 text-xs font-medium text-white/65 shadow-lg backdrop-blur">
+            <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.55)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-muted)] shadow-lg backdrop-blur">
               Place your bet · {formatCredits(minBet)}–{formatCredits(maxBet)} credits
             </div>
           )}
@@ -323,18 +322,17 @@ export default function BlackjackPage() {
 
         {(phase === 'player' || phase === 'done') && (
           <div className="pointer-events-none absolute right-3 top-3 z-20 flex flex-col items-end gap-1.5 text-xs font-semibold">
-            <div className="rounded-full border border-white/10 bg-black/60 px-3 py-1 text-white/80 backdrop-blur">
+            <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] px-3 py-1 text-[color:var(--text)] backdrop-blur">
               Dealer {phase === 'player' ? `· ${handValue(dealerVisible)} + ?` : `· ${dealerShownValue}`}
             </div>
             {playerHands.map((hand, index) => (
               <div
                 key={index}
-                className={clsx(
-                  'rounded-full border px-3 py-1 backdrop-blur',
+                className={
                   phase === 'player' && index === currentHandIndex
-                    ? 'border-gold/50 bg-gold/20 text-gold'
-                    : 'border-white/10 bg-black/60 text-white/70',
-                )}
+                    ? 'rounded-full border border-gold/50 bg-gold/20 px-3 py-1 text-gold backdrop-blur'
+                    : 'rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] px-3 py-1 text-[color:var(--text-muted)] backdrop-blur'
+                }
               >
                 {playerHands.length > 1 ? `Hand ${index + 1} · ` : 'You · '}
                 {hand.value}
@@ -347,10 +345,10 @@ export default function BlackjackPage() {
 
       {/* Bet controls */}
       {phase === 'idle' && (
-        <div className="glass-panel border-gold/15 p-4">
+        <Card className="p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-white/40">Chip</span>
+              <span className="text-xs text-[color:var(--text-muted)]">Chip</span>
               {CHIP_DENOMINATIONS.map((value) => {
                 const style = CHIP_STYLES[value];
                 const selected = value === chipDenomination;
@@ -367,7 +365,7 @@ export default function BlackjackPage() {
                     aria-label={`Select ${value} credit chip`}
                     className={`relative flex h-10 w-10 items-center justify-center rounded-full border-[3px] text-[10px] font-extrabold transition-all disabled:opacity-50 ${
                       selected
-                        ? 'scale-105 ring-2 ring-gold ring-offset-2 ring-offset-black'
+                        ? 'scale-105 ring-2 ring-gold ring-offset-2 ring-offset-[color:var(--bg)]'
                         : 'opacity-80 hover:scale-105 hover:opacity-100'
                     }`}
                     style={{
@@ -383,39 +381,42 @@ export default function BlackjackPage() {
             </div>
 
             <div className="min-w-[150px] flex-1">
-              <div className="mb-1 flex items-center justify-between text-xs text-white/40">
+              <div className="mb-1 flex items-center justify-between text-xs text-[color:var(--text-muted)]">
                 <span>Bet</span>
                 <span className="tabular-nums text-gold">{formatCredits(totalStake)}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <button
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={() => addChip(chipDenomination)}
                   disabled={loading}
-                  className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-1.5 text-xs font-bold text-gold hover:bg-gold/20 disabled:opacity-35"
                 >
                   + Add {chipLabel(chipDenomination)}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onClick={removeChip}
                   disabled={loading || chips.length === 0}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-bold text-white/60 hover:text-gold disabled:opacity-35"
                 >
                   Undo
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   onClick={clearChips}
                   disabled={loading || chips.length === 0}
-                  className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-bold text-white/60 hover:text-gold disabled:opacity-35"
                 >
                   Clear
-                </button>
+                </Button>
               </div>
               {chips.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1" aria-label="Chips in bet">
                   {chips.map((chip, index) => (
                     <span
                       key={index}
-                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-white/20 bg-white/10 px-1 text-[10px] font-semibold tabular-nums text-white/70"
+                      className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] px-1 text-[10px] font-semibold tabular-nums text-[color:var(--text-muted)]"
                     >
                       {chipLabel(chip)}
                     </span>
@@ -424,29 +425,26 @@ export default function BlackjackPage() {
               )}
             </div>
 
-            <button
+            <Button
+              variant="primary"
+              size="lg"
               onClick={() => void startGame()}
               disabled={!canDeal || loading}
-              className={`rounded-xl px-8 py-3 text-center font-bold transition-all ${
-                canDeal && !loading
-                  ? 'bg-gold text-background shadow-[0_0_20px_rgba(201,168,76,0.4)] hover:bg-gold-light'
-                  : 'cursor-not-allowed border border-white/10 bg-white/5 text-white/40'
-              }`}
             >
               {loading ? 'Dealing…' : 'Deal Cards'}
-            </button>
+            </Button>
           </div>
           {totalStake > 0 && totalStake < minBet && (
-            <p className="mt-2 text-xs text-gold/70">
+            <p className="mt-2 text-xs text-[rgb(var(--accent-rgb)/0.8)]">
               Minimum bet is {formatCredits(minBet)} credits — add more chips to deal.
             </p>
           )}
           {totalStake > 0 && totalStake > balance && (
-            <p className="mt-2 text-xs text-red-400/80">
+            <p className="mt-2 text-xs text-[rgb(var(--danger-rgb)/0.85)]">
               Your bet exceeds your balance of {formatCredits(balance)} credits.
             </p>
           )}
-        </div>
+        </Card>
       )}
 
       {/* Player actions */}
@@ -457,20 +455,20 @@ export default function BlackjackPage() {
           {playerHands.length > 1 && (
             <div className="mb-3 flex flex-wrap gap-2">
               {playerHands.map((hand, index) => (
-                <span
+                <Badge
                   key={index}
-                  className={clsx(
-                    'rounded-full border px-3 py-1 text-xs font-semibold',
+                  variant={index === currentHandIndex ? 'gold' : 'info'}
+                  className={
                     index === currentHandIndex
-                      ? 'border-gold/50 bg-gold/15 text-gold'
+                      ? undefined
                       : hand.settled || hand.value > 21
-                        ? 'border-white/10 bg-white/5 text-white/40'
-                        : 'border-white/15 text-white/60',
-                  )}
+                        ? 'bg-transparent text-[rgb(var(--text-muted-rgb)/0.6)]'
+                        : undefined
+                  }
                 >
                   Hand {index + 1}: {hand.value}
                   {hand.value > 21 ? ' bust' : hand.settled ? ' ✓' : ''}
-                </span>
+                </Badge>
               ))}
             </div>
           )}
@@ -494,20 +492,21 @@ export default function BlackjackPage() {
                         ? `You need ${formatCredits(currentHand.bet)} more credits to ${action}.`
                         : undefined;
               return (
-                <button
+                <Button
                   key={action}
+                  variant={action === 'hit' ? 'primary' : 'secondary'}
                   onClick={() => void doAction(action, currentHandIndex)}
                   disabled={disabled}
                   title={title}
-                  className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold capitalize text-gold transition-colors hover:bg-gold/20 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="capitalize"
                 >
                   {action === 'double' ? 'Double' : action}
-                </button>
+                </Button>
               );
             })}
           </div>
           {needsMoreCreditsForDouble && (
-            <p className="mt-2 text-xs text-white/50">
+            <p className="mt-2 text-xs text-[color:var(--text-muted)]">
               Doubling or splitting needs another {formatCredits(currentHand.bet)} credits.
             </p>
           )}
@@ -524,30 +523,30 @@ export default function BlackjackPage() {
             const stake = result?.stake ?? hand.bet;
             if (!outcome) return null;
             const profit = payout - stake;
+            const badgeVariant =
+              outcome === 'blackjack' || outcome === 'win'
+                ? 'success'
+                : outcome === 'push'
+                  ? 'gold'
+                  : 'danger';
             return (
-              <div
+              <Badge
                 key={hi}
-                className={clsx(
-                  'rounded-xl border px-4 py-2 text-center text-sm',
-                  outcome === 'blackjack' || outcome === 'win'
-                    ? 'border-emerald/30 bg-emerald/10 text-emerald'
-                    : outcome === 'push'
-                      ? 'border-gold/30 bg-gold/10 text-gold'
-                      : 'border-red-500/30 bg-red-500/10 text-red-400',
-                )}
+                variant={badgeVariant}
+                className="flex-col gap-0.5 rounded-2xl px-4 py-2 text-center text-sm"
               >
-                <p className="font-bold">
+                <span className="font-bold">
                   {playerHands.length > 1 ? `Hand ${hi + 1}: ` : ''}
                   {OUTCOME_LABEL[outcome] ?? outcome}
-                </p>
-                <p className="mt-0.5 text-xs opacity-80">
+                </span>
+                <span className="text-xs font-medium opacity-80">
                   {profit > 0
                     ? `+${formatCredits(profit)} profit`
                     : outcome === 'push'
                       ? `Stake returned (${formatCredits(stake)})`
                       : `−${formatCredits(stake)}`}
-                </p>
-              </div>
+                </span>
+              </Badge>
             );
           })}
         </div>
@@ -556,19 +555,19 @@ export default function BlackjackPage() {
       {phase === 'done' && (
         <div className="text-center">
           {allPush ? (
-            <div className="rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/15 via-gold/5 to-transparent px-6 py-5">
+            <Card className="border-[rgb(var(--accent-rgb)/0.3)] bg-gradient-to-br from-gold/15 via-gold/5 to-transparent px-6 py-5">
               <p className="text-lg font-bold text-gold">Push — it&apos;s a tie!</p>
-              <p className="mt-1 text-sm text-white/60">
+              <p className="mt-1 text-sm text-[color:var(--text-muted)]">
                 Your {formatCredits(actualStake)} credit wager was returned.
               </p>
-            </div>
+            </Card>
           ) : breakEven ? (
-            <div className="rounded-2xl border border-gold/30 bg-gradient-to-br from-gold/15 via-gold/5 to-transparent px-6 py-5">
+            <Card className="border-[rgb(var(--accent-rgb)/0.3)] bg-gradient-to-br from-gold/15 via-gold/5 to-transparent px-6 py-5">
               <p className="text-lg font-bold text-gold">Break even</p>
-              <p className="mt-1 text-sm text-white/60">
+              <p className="mt-1 text-sm text-[color:var(--text-muted)]">
                 Your winnings matched your {formatCredits(actualStake)} credit wager.
               </p>
-            </div>
+            </Card>
           ) : netResult > 0 ? (
             <ResultBanner won message="You won!" payout={netResult} />
           ) : (
@@ -576,21 +575,23 @@ export default function BlackjackPage() {
           )}
 
           <div className="mt-4 flex flex-wrap justify-center gap-3">
-            <button
+            <Button
+              variant="secondary"
+              size="lg"
               onClick={() => {
                 reset();
               }}
-              className="rounded-xl border border-white/20 px-6 py-3 font-bold text-white/75 transition-colors hover:bg-white/10"
             >
               Change Bet
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
               onClick={() => void startGame()}
               disabled={loading || totalStake < minBet || totalStake > maxBet || totalStake > balance}
-              className="rounded-xl bg-gold px-8 py-3 font-bold text-background transition-colors hover:bg-gold-light disabled:cursor-not-allowed disabled:opacity-40"
             >
               {loading ? 'Dealing…' : `Play Again · ${formatCredits(totalStake)}`}
-            </button>
+            </Button>
           </div>
         </div>
       )}

@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 
 import { Minus, Plus, Zap } from '@/components/ui/Icons';
+import { Button } from '@/components/ui/Button';
 
 interface BetControlsProps {
   amount: number;
@@ -41,7 +42,7 @@ export function BetControls({
         <button
           onClick={() => onAmountChange(clamp(amount - (amount > 100 ? 100 : 10)))}
           disabled={disabled || amount <= minBet}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/60 transition hover:border-gold/40 hover:text-gold active:scale-90 disabled:opacity-30"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] active:scale-90 disabled:opacity-30"
         >
           <Minus size={14} />
         </button>
@@ -54,9 +55,9 @@ export function BetControls({
             min={minBet}
             max={maxBet}
             disabled={disabled}
-            className="w-full rounded-xl border border-white/15 bg-black/40 py-2.5 text-center text-xl font-bold text-gold tabular-nums shadow-inner focus:border-gold/50 focus:outline-none focus:ring-1 focus:ring-gold/20 disabled:opacity-40"
+            className="w-full rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.6)] py-2.5 text-center text-xl font-bold text-[color:var(--accent)] tabular-nums shadow-inner focus:border-[rgb(var(--accent-rgb)/0.7)] focus:outline-none focus:ring-1 focus:ring-[rgb(var(--accent-rgb)/0.25)] disabled:opacity-40"
           />
-          <span className="pointer-events-none absolute bottom-0.5 right-3 text-xs text-white/25 tabular-nums">
+          <span className="pointer-events-none absolute bottom-0.5 right-3 text-xs text-[rgb(var(--text-muted-rgb)/0.6)] tabular-nums">
             cr
           </span>
         </div>
@@ -64,7 +65,7 @@ export function BetControls({
         <button
           onClick={() => onAmountChange(clamp(amount + (amount >= 100 ? 100 : 10)))}
           disabled={disabled || amount >= maxBet}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/60 transition hover:border-gold/40 hover:text-gold active:scale-90 disabled:opacity-30"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] active:scale-90 disabled:opacity-30"
         >
           <Plus size={14} />
         </button>
@@ -99,25 +100,23 @@ export function BetControls({
       </div>
 
       {/* Min/max hint */}
-      <p className="text-center text-xs text-white/25">
-        Min <span className="text-white/40">{minBet.toLocaleString('en-US')}</span>
+      <p className="text-center text-xs text-[rgb(var(--text-muted-rgb)/0.7)]">
+        Min <span className="text-[color:var(--text-muted)]">{minBet.toLocaleString('en-US')}</span>
         {' · '}
-        Max <span className="text-white/40">{maxBet.toLocaleString('en-US')}</span>
+        Max <span className="text-[color:var(--text-muted)]">{maxBet.toLocaleString('en-US')}</span>
       </p>
 
       {/* Submit */}
-      <button
+      <Button
+        variant="primary"
+        size="lg"
+        className="w-full"
         onClick={onSubmit}
         disabled={disabled || amount < minBet || amount > maxBet}
-        className="group relative w-full overflow-hidden rounded-xl bg-gradient-to-r from-gold to-gold-light py-3.5 font-bold text-background shadow-lg shadow-gold/20 transition-all hover:shadow-gold/40 active:scale-[0.98] disabled:opacity-40 disabled:shadow-none"
       >
-        <span className="relative flex items-center justify-center gap-2">
-          <Zap size={16} className="transition group-hover:animate-pulse" />
-          {submitLabel}
-        </span>
-        {/* shine sweep */}
-        <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-      </button>
+        <Zap size={16} className="transition group-hover:animate-pulse" />
+        {submitLabel}
+      </Button>
     </div>
   );
 }

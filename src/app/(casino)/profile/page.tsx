@@ -1,119 +1,153 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { auth } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { Stat } from '@/components/ui/Stat';
+import { BarChart3, Coins, Dices, Trophy } from '@/components/ui/Icons';
+import ProfileEditor from './ProfileEditor';
 
-import { GamePanel } from '@/components/games/GamePanel';
-import { BalanceBadge } from '@/components/games/BalanceBadge';
+const STATUS_BADGE: Record<string, 'success' | 'warning' | 'danger' | 'info'> = {
+  APPROVED: 'success',
+  PENDING: 'warning',
+  REJECTED: 'danger',
+  SUSPENDED: 'danger',
+  BANNED: 'danger',
+};
 
-interface ProfileData {
-  user: { username: string; email: string; role: string; createdAt: string };
-  profile: { displayName: string; avatar: string | null; totalWagered: number; totalWon: number; gamesPlayed: number } | null;
-  balance: number;
-}
+export default async function ProfilePage() {
+  const session = await auth();
+  if (!session?.user?.id) redirect('/login');
+  const userId = session.user.id;
 
-export default function ProfilePage() {
-  const [data, setData] = useState<ProfileData | null>(null);
-  const [displayName, setDisplayName] = useState('');
-  const [avatar, setAvatar] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [user, profile, balance, winningBets, totalBets, recentBets] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, email: true, role: true, status: true, createdAt: true },
+    }),
+    prisma.playerProfile.findUnique({ where: { userId } }),
+    prisma.creditBalance.findUnique({ where: { userId } }),
+    prisma.bet.count({ where: { userId, payout: { gt: 0 } } }),
+    prisma.bet.count({ where: { userId } }),
+    prisma.bet.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { createdAt: true, amount: true, payout: true, session: { select: { gameSlug: true } } },
+    }),
+  ]);
 
-  useEffect(() => {
-    fetch('/api/users/me')
-      .then((r) => r.json())
-      .then((d: ProfileData) => {
-        setData(d);
-        setDisplayName(d.profile?.displayName ?? '');
-        setAvatar(d.profile?.avatar ?? '');
-      });
-  }, []);
+  if (!user) redirect('/login');
 
-  const save = async () => {
-    setSaving(true);
-    setSaved(false);
-    const res = await fetch('/api/users/me', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ displayName: displayName || undefined, avatar: avatar || undefined }),
-    });
-    if (res.ok) {
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    }
-    setSaving(false);
-  };
-
-  if (!data) {
-    return <div className="text-white/50">Loading...</div>;
-  }
+  const displayName = profile?.displayName || user.username;
+  const winRate = totalBets > 0 ? `${((winningBets / totalBets) * 100).toFixed(1)}%` : '—';
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">PROFILE</h1>
-        <BalanceBadge balance={data.balance} />
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Hero */}
+      <Card className="p-6">
+        <div className="flex flex-wrap items-center gap-6">
+          {profile?.avatar ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={profile.avatar}
+              alt={displayName}
+              className="h-20 w-20 rounded-full border-2 border-[rgb(var(--accent-rgb)/0.5)] object-cover"
+            />
+          ) : (
+            <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[rgb(var(--accent-rgb)/0.5)] bg-[rgb(var(--accent-rgb)/0.15)] text-2xl font-bold text-[color:var(--accent)]">
+              {displayName.slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-[color:var(--text-muted)]">
+              Member profile
+            </p>
+            <h1 className="mt-1 truncate text-3xl font-extrabold text-[color:var(--text)]">
+              {displayName}
+            </h1>
+            <p className="mt-1 text-sm text-[color:var(--text-muted)]">{user.email}</p>
+            <p className="text-xs text-[rgb(var(--text-muted-rgb)/0.8)]">
+              Member since {formatDate(user.createdAt)}
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-2">
+            <Badge variant={STATUS_BADGE[user.status] ?? 'info'}>{user.status}</Badge>
+            <Badge variant="info">{user.role}</Badge>
+          </div>
+        </div>
+      </Card>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: 'Games Played', value: data.profile?.gamesPlayed ?? 0 },
-          { label: 'Total Wagered', value: data.profile?.totalWagered ?? 0 },
-          { label: 'Total Won', value: data.profile?.totalWon ?? 0 },
-        ].map((stat) => (
-          <motion.div
-            key={stat.label}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="glass-panel border-gold/20 p-4 text-center"
-          >
-            <p className="text-2xl font-bold text-gold">{stat.value.toLocaleString('en-US')}</p>
-            <p className="mt-1 text-xs text-white/50">{stat.label}</p>
-          </motion.div>
-        ))}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat
+          icon={<Coins size={18} />}
+          label="Balance"
+          value={(balance?.balance ?? 0).toLocaleString('en-US')}
+        />
+        <Stat
+          icon={<Dices size={18} />}
+          label="Games Played"
+          value={(profile?.gamesPlayed ?? 0).toLocaleString('en-US')}
+        />
+        <Stat
+          icon={<Trophy size={18} />}
+          label="Total Won"
+          value={(profile?.totalWon ?? 0).toLocaleString('en-US')}
+        />
+        <Stat icon={<BarChart3 size={18} />} label="Win Rate" value={winRate} />
       </div>
 
-      {/* Edit form */}
-      <GamePanel title="Edit Profile">
-        <div className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm text-white/60">Username</label>
-            <p className="text-white">{data.user.username}</p>
+      {/* Recent game history */}
+      <div>
+        <h2 className="mb-4 text-lg font-bold text-[color:var(--text)]">Recent Games</h2>
+        {recentBets.length === 0 ? (
+          <Card className="p-6">
+            <p className="text-sm text-[color:var(--text-muted)]">
+              No games played yet — your history will appear here.
+            </p>
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {recentBets.map((bet, index) => (
+              <Card
+                key={`${bet.createdAt.toISOString()}-${index}`}
+                className="flex flex-wrap items-center justify-between gap-3 p-4"
+              >
+                <div className="flex flex-wrap items-center gap-3">
+                  <Badge variant="gold">{bet.session.gameSlug}</Badge>
+                  <span className="text-xs text-[color:var(--text-muted)]">
+                    {formatDateTime(bet.createdAt)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-xs uppercase tracking-wider text-[rgb(var(--text-muted-rgb)/0.8)]">
+                    Bet {bet.amount.toLocaleString('en-US')}
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      bet.payout > 0 ? 'text-success' : 'text-danger'
+                    }`}
+                  >
+                    {bet.payout > 0
+                      ? `+${bet.payout.toLocaleString('en-US')}`
+                      : `−${bet.amount.toLocaleString('en-US')}`}
+                  </span>
+                </div>
+              </Card>
+            ))}
           </div>
+        )}
+      </div>
 
-          <div>
-            <label className="mb-1 block text-sm text-white/60">Display Name</label>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={32}
-              className="w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white focus:border-gold focus:outline-none"
-              placeholder="Your display name"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm text-white/60">Avatar URL</label>
-            <input
-              type="url"
-              value={avatar}
-              onChange={(e) => setAvatar(e.target.value)}
-              className="w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white focus:border-gold focus:outline-none"
-              placeholder="https://..."
-            />
-          </div>
-
-          <button
-            onClick={save}
-            disabled={saving}
-            className="rounded-xl bg-gold px-6 py-2.5 font-bold text-background transition-colors hover:bg-gold-light disabled:opacity-40"
-          >
-            {saved ? '✓ Saved' : saving ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </GamePanel>
+      {/* Editor */}
+      <ProfileEditor
+        username={user.username}
+        initialDisplayName={profile?.displayName ?? ''}
+        initialAvatar={profile?.avatar ?? ''}
+      />
     </div>
   );
 }

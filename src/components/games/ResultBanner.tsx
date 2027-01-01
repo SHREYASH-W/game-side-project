@@ -21,8 +21,8 @@ export function ResultBanner({ won, message, payout }: ResultBannerProps) {
           transition={{ type: 'spring', stiffness: 300, damping: 24 }}
           className={`relative overflow-hidden rounded-2xl border px-6 py-5 text-center ${
             won
-              ? 'border-emerald/30 bg-gradient-to-br from-emerald/15 via-emerald/5 to-transparent shadow-lg shadow-emerald/10'
-              : 'border-red-500/20 bg-gradient-to-br from-red-500/10 via-red-500/5 to-transparent'
+              ? 'border-success/30 bg-gradient-to-br from-success/15 via-success/5 to-transparent shadow-lg shadow-success/10'
+              : 'border-danger/20 bg-gradient-to-br from-danger/10 via-danger/5 to-transparent'
           }`}
         >
           {/* Background shimmer on win */}
@@ -36,11 +36,11 @@ export function ResultBanner({ won, message, payout }: ResultBannerProps) {
 
           <div className="relative flex flex-col items-center gap-2">
             <span className={`flex h-10 w-10 items-center justify-center rounded-full ${
-              won ? 'bg-emerald/20 text-emerald' : 'bg-red-500/20 text-red-400'
+              won ? 'bg-success/20 text-success' : 'bg-danger/20 text-danger'
             }`}>
               {won ? <Trophy size={20} /> : <XCircle size={20} />}
             </span>
-            <p className={`text-lg font-bold ${won ? 'text-emerald' : 'text-red-400'}`}>
+            <p className={`text-lg font-bold ${won ? 'text-success' : 'text-danger'}`}>
               {message}
             </p>
             {payout !== undefined && payout > 0 && (
@@ -48,7 +48,7 @@ export function ResultBanner({ won, message, payout }: ResultBannerProps) {
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ delay: 0.15 }}
-                className="text-sm font-semibold text-white/60"
+                className="text-sm font-semibold text-[color:var(--text-muted)]"
               >
                 +{payout.toLocaleString('en-US')} credits
               </motion.p>

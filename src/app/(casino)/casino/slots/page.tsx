@@ -5,9 +5,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from '@/components/ui/Icons';
 
 import { BetControls } from '@/components/games/BetControls';
+import { GamePageHeader } from '@/components/games/GamePageHeader';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
-import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
@@ -15,7 +17,7 @@ import { useBalance } from '@/hooks/use-balance';
 const SPIN_SYMBOLS = ['🍒', '🍋', '🔔', '⭐', '💎', '7️⃣'];
 
 export default function SlotsPage() {
-  const { balance, setBalance } = useBalance(0);
+  const { setBalance } = useBalance(0);
   const {
     config: gameConfig,
     error: gameConfigError,
@@ -85,13 +87,7 @@ export default function SlotsPage() {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold/15 text-2xl">🎰</span>
-          <h1 className="text-3xl font-extrabold tracking-wide text-gradient-gold">SLOTS</h1>
-        </div>
-        <BalanceBadge balance={balance} />
-      </div>
+      <GamePageHeader emoji="🎰" title="Slots" breadcrumb="Slots" />
 
       {/* Jackpot banner */}
       <AnimatePresence>
@@ -99,28 +95,32 @@ export default function SlotsPage() {
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center justify-between rounded-2xl border border-gold/30 bg-gradient-to-r from-gold/15 via-gold/8 to-transparent px-6 py-4 shadow-lg shadow-gold/10"
           >
-            <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-gold/60">
-              <Sparkles size={14} />
-              Jackpot Pool
-            </div>
-            <div className="text-2xl font-extrabold tabular-nums text-gold glow-gold">
-              {jackpot.toLocaleString('en-US')}
-            </div>
+            <Card className="flex items-center justify-between gap-4 border-[rgb(var(--accent-rgb)/0.3)] px-6 py-4">
+              <div className="flex items-center gap-2 text-sm font-semibold uppercase tracking-widest text-[color:var(--text-muted)]">
+                <Sparkles size={14} />
+                Jackpot Pool
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant="gold">Progressive</Badge>
+                <div className="text-2xl font-extrabold tabular-nums text-[color:var(--accent)] glow-gold">
+                  {jackpot.toLocaleString('en-US')}
+                </div>
+              </div>
+            </Card>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Reel machine */}
       <div className={`relative overflow-hidden rounded-3xl border-2 transition-all duration-500 ${
-        isWin ? 'border-gold/60 shadow-2xl shadow-gold/20' : 'border-white/10 shadow-inner'
-      } bg-gradient-to-b from-black/60 to-black/80`}>
+        isWin ? 'border-gold/60 shadow-2xl shadow-gold/20' : 'border-[color:var(--border)] shadow-inner'
+      } bg-gradient-to-b from-[rgb(var(--bg-rgb)/0.6)] to-[rgb(var(--bg-rgb)/0.85)]`}>
 
         {/* Top chrome strip */}
-        <div className="flex items-center justify-between border-b border-white/5 bg-black/40 px-5 py-2">
-          <span className="text-xs font-bold uppercase tracking-[0.3em] text-white/20">Parlamentum Slots</span>
-          <span className={`h-2 w-2 rounded-full ${spinning ? 'bg-gold animate-pulse' : 'bg-white/10'}`} />
+        <div className="flex items-center justify-between border-b border-[rgb(var(--border-rgb)/0.5)] bg-[rgb(var(--bg-rgb)/0.4)] px-5 py-2">
+          <span className="text-xs font-bold uppercase tracking-[0.3em] text-[rgb(var(--text-muted-rgb)/0.5)]">Parlamentum Slots</span>
+          <span className={`h-2 w-2 rounded-full ${spinning ? 'bg-gold animate-pulse' : 'bg-[rgb(var(--text-muted-rgb)/0.3)]'}`} />
         </div>
 
         {/* Reels */}
@@ -131,7 +131,7 @@ export default function SlotsPage() {
               className={`relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-2xl border-2 transition-all duration-300 ${
                 reelDone[i] && isWin
                   ? 'border-gold/50 bg-gold/5 shadow-lg shadow-gold/20'
-                  : 'border-white/10 bg-black/50'
+                  : 'border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.5)]'
               }`}
             >
               {/* Spinning ticker */}
@@ -174,7 +174,7 @@ export default function SlotsPage() {
         </div>
 
         {/* Bottom chrome strip */}
-        <div className="border-t border-white/5 bg-black/40 px-5 py-2 text-center text-xs text-white/15 tracking-widest uppercase">
+        <div className="border-t border-[rgb(var(--border-rgb)/0.5)] bg-[rgb(var(--bg-rgb)/0.4)] px-5 py-2 text-center text-xs text-[rgb(var(--text-muted-rgb)/0.5)] tracking-widest uppercase">
           Spin to win · Jackpot grows every bet
         </div>
       </div>

@@ -4,9 +4,10 @@ import { useState, useCallback, useEffect } from 'react';
 import { motion } from 'framer-motion';
 
 import { BetControls } from '@/components/games/BetControls';
-import { GamePanel } from '@/components/games/GamePanel';
+import { GamePageHeader } from '@/components/games/GamePageHeader';
 import { ResultBanner } from '@/components/games/ResultBanner';
-import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
@@ -16,7 +17,7 @@ const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 type Direction = 'over' | 'under';
 
 export default function DicePage() {
-  const { balance, setBalance } = useBalance(0);
+  const { setBalance } = useBalance(0);
   const {
     config: gameConfig,
     error: gameConfigError,
@@ -85,10 +86,7 @@ export default function DicePage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">DICE ROLL</h1>
-        <BalanceBadge balance={balance} />
-      </div>
+      <GamePageHeader emoji="🎲" title="Dice Roll" breadcrumb="Dice" />
 
       {/* Dice display */}
       <div className="flex justify-center gap-4 py-8">
@@ -97,14 +95,21 @@ export default function DicePage() {
             key={i}
             animate={rolling ? { rotate: [0, 180, 360, 540, 720], scale: [1, 1.2, 0.9, 1.1, 1] } : { rotate: 0 }}
             transition={{ duration: 1, ease: 'easeOut', delay: i * 0.1 }}
-            className="flex h-20 w-20 items-center justify-center rounded-xl border-2 border-gold bg-gold/10 text-5xl shadow-lg"
+            className="flex h-20 w-20 items-center justify-center rounded-xl border-2 border-[color:var(--accent)] bg-[rgb(var(--accent-rgb)/0.1)] text-5xl text-[color:var(--text)] shadow-lg"
           >
             {face >= 1 && face <= 6 ? DICE_FACES[face - 1] : face}
           </motion.div>
         ))}
       </div>
 
-      <GamePanel title="Bet Configuration">
+      <Card className="p-6">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] pb-4">
+          <h2 className="text-sm font-bold uppercase tracking-[0.2em] text-[color:var(--accent)]">
+            Bet Configuration
+          </h2>
+          <Badge variant="gold">{direction === 'over' ? '↑ Over' : '↓ Under'} {target}</Badge>
+        </div>
+
         <div className="mb-4 grid grid-cols-2 gap-3">
           {(['over', 'under'] as Direction[]).map((d) => (
             <button
@@ -112,8 +117,8 @@ export default function DicePage() {
               onClick={() => setDirection(d)}
               className={`rounded-xl border py-3 font-bold capitalize transition-all ${
                 direction === d
-                  ? 'border-gold bg-gold/20 text-gold'
-                  : 'border-white/20 text-white/60 hover:border-white/40'
+                  ? 'border-[color:var(--accent)] bg-[rgb(var(--accent-rgb)/0.2)] text-[color:var(--accent)]'
+                  : 'border-[color:var(--border)] text-[color:var(--text-muted)] hover:border-[color:var(--accent)]'
               }`}
             >
               {d === 'over' ? '↑ Over' : '↓ Under'}
@@ -122,8 +127,8 @@ export default function DicePage() {
         </div>
 
         <div className="mb-4">
-          <label className="mb-2 block text-sm text-white/60">
-            Target: <span className="font-bold text-gold">{target}</span>
+          <label className="mb-2 block text-sm text-[color:var(--text-muted)]">
+            Target: <span className="font-bold text-[color:var(--accent)]">{target}</span>
           </label>
           <input
             type="range"
@@ -131,9 +136,9 @@ export default function DicePage() {
             max={targetRange.max}
             value={target}
             onChange={(e) => setTarget(parseInt(e.target.value))}
-            className="w-full accent-gold"
+            className="w-full accent-[color:var(--accent)]"
           />
-          <p className="mt-1 text-xs text-white/40">
+          <p className="mt-1 text-xs text-[rgb(var(--text-muted-rgb)/0.8)]">
             Roll {direction} {target} on {diceSettings.diceCount ?? 2}d{diceSettings.sides ?? 6}
           </p>
         </div>
@@ -147,15 +152,15 @@ export default function DicePage() {
           onSubmit={roll}
           submitLabel="Roll Dice"
         />
-      </GamePanel>
+      </Card>
 
       {result && (
-        <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm">
-          <p className="text-white/60">
-            Sum: <span className="font-bold text-white">{result.sum}</span> |{' '}
-            Multiplier: <span className="font-bold text-gold">{result.multiplier}×</span>
+        <Card className="p-4 text-sm">
+          <p className="text-[color:var(--text-muted)]">
+            Sum: <span className="font-bold text-[color:var(--text)]">{result.sum}</span> |{' '}
+            Multiplier: <span className="font-bold text-[color:var(--accent)]">{result.multiplier}×</span>
           </p>
-        </div>
+        </Card>
       )}
 
       <PayoutTable

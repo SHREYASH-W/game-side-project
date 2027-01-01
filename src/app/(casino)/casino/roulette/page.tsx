@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion } from 'framer-motion';
 
-import { BalanceBadge } from '@/components/games/BalanceBadge';
+import { GamePageHeader } from '@/components/games/GamePageHeader';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { ResultBanner } from '@/components/games/ResultBanner';
 import { useToast } from '@/components/ui/Toast';
@@ -27,8 +29,8 @@ const Roulette3DScene = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[430px] w-full items-center justify-center bg-[radial-gradient(ellipse_at_50%_20%,#2a1710_0%,#0b0607_65%)] sm:h-[520px] lg:h-[600px]">
-        <span className="flex items-center gap-3 text-sm font-medium text-gold">
+      <div className="flex h-[430px] w-full items-center justify-center bg-[radial-gradient(ellipse_at_50%_20%,rgb(var(--accent-rgb)/0.15)_0%,rgb(var(--bg-rgb)/0.95)_65%)] sm:h-[520px] lg:h-[600px]">
+        <span className="flex items-center gap-3 text-sm font-medium text-[color:var(--accent)]">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
           Preparing the table…
         </span>
@@ -128,6 +130,7 @@ export default function RoulettePage() {
   const [spinRequest, setSpinRequest] = useState<SpinRequest | null>(null);
   const [result, setResult] = useState<RouletteResult | null>(null);
   const [muted, setMuted] = useState(false);
+  const [recentResults, setRecentResults] = useState<Array<{ result: number; color: string }>>([]);
 
   const pendingResultRef = useRef<RouletteResult | null>(null);
   const spinTokenRef = useRef(0);
@@ -324,6 +327,9 @@ export default function RoulettePage() {
     if (data) {
       setResult(data);
       setBalance(data.newBalance);
+      setRecentResults((prev) =>
+        [{ result: data.result, color: data.color }, ...prev].slice(0, 12),
+      );
       setBets([]);
       setHistory([]);
     }
@@ -342,36 +348,30 @@ export default function RoulettePage() {
   const canSpin = !spinning && bets.length > 0 && totalStake >= minBet && totalStake <= maxBet;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold tracking-widest text-gold sm:text-4xl">ROULETTE</h1>
-          <p className="mt-1 text-[11px] uppercase tracking-[0.25em] text-white/35">
-            European Single-Zero · Live 3D Table
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-pressed={!muted}
-            className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/60 transition-colors hover:border-gold/40 hover:text-gold"
-            title={muted ? 'Enable sound' : 'Mute sound'}
-          >
-            {muted ? <SoundOffIcon /> : <SoundOnIcon />}
-            <span className="hidden sm:inline">{muted ? 'Sound off' : 'Sound on'}</span>
-          </button>
-          <BalanceBadge balance={balance} />
-        </div>
-      </div>
+    <div className="mx-auto max-w-7xl space-y-5">
+      <GamePageHeader emoji="🎡" title="Roulette" breadcrumb="Roulette">
+        <span className="hidden text-[11px] uppercase tracking-[0.25em] text-[color:var(--text-muted)] lg:inline">
+          European Single-Zero · Live 3D Table
+        </span>
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-pressed={!muted}
+          className="flex items-center gap-1.5 rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-muted)] transition-colors hover:border-gold/40 hover:text-gold"
+          title={muted ? 'Enable sound' : 'Mute sound'}
+        >
+          {muted ? <SoundOffIcon /> : <SoundOnIcon />}
+          <span className="hidden sm:inline">{muted ? 'Sound off' : 'Sound on'}</span>
+        </button>
+      </GamePageHeader>
 
       {gameConfigError && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-red-400">
+        <div className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-[color:var(--danger)]">
           Could not load roulette configuration. Using default bet limits.
         </div>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-gold/25 bg-gradient-to-b from-[#141017] to-[#0a070b] shadow-2xl shadow-black/60">
+      <div className="overflow-hidden rounded-2xl border border-gold/25 bg-[color:var(--surface)] shadow-2xl shadow-black/60">
         {/* 3D table + wheel */}
         <div className="relative">
           <Roulette3DScene
@@ -388,7 +388,7 @@ export default function RoulettePage() {
           {/* HUD overlay: status / last result */}
           <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2">
             {result ? (
-              <div className="flex items-center gap-2 rounded-full border border-white/15 bg-black/65 px-3 py-1.5 text-xs font-semibold text-white/85 shadow-lg backdrop-blur">
+              <div className="flex items-center gap-2 rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-[color:var(--text)] shadow-lg backdrop-blur">
                 <span
                   className={`flex h-6 w-6 items-center justify-center rounded-full text-[13px] font-bold text-white ${colorDotClass(
                     result.color,
@@ -402,28 +402,28 @@ export default function RoulettePage() {
                 )}
               </div>
             ) : spinning ? (
-              <div className="flex items-center gap-2 rounded-full border border-gold/25 bg-black/65 px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
+              <div className="flex items-center gap-2 rounded-full border border-gold/25 bg-[rgb(var(--bg-rgb)/0.65)] px-3 py-1.5 text-xs font-semibold text-gold shadow-lg backdrop-blur">
                 <span className="h-3 w-3 animate-spin rounded-full border-2 border-gold/30 border-t-gold" />
                 No more bets — spinning…
               </div>
             ) : (
-              <div className="rounded-full border border-white/10 bg-black/55 px-3 py-1.5 text-xs font-medium text-white/65 shadow-lg backdrop-blur">
+              <div className="rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.55)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-muted)] shadow-lg backdrop-blur">
                 Place your bets · {formatCredits(minBet)}–{formatCredits(maxBet)} credits
               </div>
             )}
           </div>
 
-          <div className="pointer-events-none absolute right-3 top-3 z-20 hidden rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-[11px] text-white/45 backdrop-blur sm:block">
+          <div className="pointer-events-none absolute right-3 top-3 z-20 hidden rounded-full border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.45)] px-3 py-1.5 text-[11px] text-[color:var(--text-muted)] backdrop-blur sm:block">
             Drag to look around · scroll to zoom
           </div>
         </div>
 
         {/* Control deck */}
-        <div className="space-y-3 border-t border-gold/15 bg-gradient-to-b from-[#120e14] to-[#0c090d] p-4 sm:p-5">
+        <div className="space-y-3 border-t border-gold/15 bg-[color:var(--bg-secondary)] p-4 sm:p-5">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             {/* Chip selector */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/40">
+              <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[color:var(--text-muted)]">
                 Chip
               </span>
               {CHIP_DENOMINATIONS.map((value) => {
@@ -443,7 +443,7 @@ export default function RoulettePage() {
                     aria-label={`Select ${value} credit chip`}
                     className={`relative flex h-11 w-11 items-center justify-center rounded-full border-[4px] text-xs font-extrabold shadow-lg transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                       selected
-                        ? 'scale-105 ring-2 ring-gold ring-offset-2 ring-offset-[#0c090d]'
+                        ? 'scale-105 ring-2 ring-gold ring-offset-2 ring-offset-[color:var(--bg)]'
                         : 'opacity-80 hover:scale-105 hover:opacity-100'
                     }`}
                     style={{
@@ -461,43 +461,43 @@ export default function RoulettePage() {
             {/* Wager + actions */}
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <div className="mr-auto sm:mr-2">
-                <div className="text-[10px] uppercase tracking-[0.2em] text-white/40">
+                <div className="text-[10px] uppercase tracking-[0.2em] text-[color:var(--text-muted)]">
                   Total wager
                 </div>
                 <div className="text-xl font-bold tabular-nums text-gold">
                   {formatCredits(totalStake)}
-                  <span className="ml-1 text-xs font-medium text-white/40">credits</span>
+                  <span className="ml-1 text-xs font-medium text-[color:var(--text-muted)]">credits</span>
                 </div>
               </div>
 
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={undoLastChip}
                 disabled={spinning || history.length === 0}
-                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <UndoIcon />
                 Undo
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={clearBets}
                 disabled={spinning || bets.length === 0}
-                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-xs font-semibold text-white/70 transition-colors hover:border-red-400/40 hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <TrashIcon />
                 Clear
-              </button>
+              </Button>
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.96 }}
                 onClick={() => void spin()}
                 disabled={!canSpin}
-                className="flex min-w-[128px] items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#e8c96d] via-[#c9a84c] to-[#9a7a2c] px-6 py-3 text-sm font-extrabold uppercase tracking-widest text-[#1a1206] shadow-[0_8px_24px_-6px_rgba(201,168,76,0.55)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+                className="flex min-w-[128px] items-center justify-center gap-2 rounded-xl bg-[color:var(--accent)] px-6 py-3 text-sm font-extrabold uppercase tracking-widest text-[color:var(--bg)] shadow-[0_8px_24px_-6px_rgb(var(--accent-rgb)/0.55)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
               >
                 {spinning ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#1a1206]/30 border-t-[#1a1206]" />
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[rgb(var(--bg-rgb)/0.3)] border-t-[color:var(--bg)]" />
                     Spinning
                   </>
                 ) : (
@@ -507,7 +507,7 @@ export default function RoulettePage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 text-[11px] text-white/35">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[rgb(var(--border-rgb)/0.5)] pt-3 text-[11px] text-[color:var(--text-muted)]">
             <span>
               Click a spot on the table to add a chip · click a chip to remove one · right-click a spot to clear its stack.
             </span>
@@ -515,13 +515,13 @@ export default function RoulettePage() {
               Min {formatCredits(minBet)} · Max {formatCredits(maxBet)}
             </span>
           </div>
-          <p className="text-[10px] text-white/25">
+          <p className="text-[10px] text-[rgb(var(--text-muted-rgb)/0.6)]">
             3D table &amp; wheel models by{' '}
             <a
               href="https://vinish.dev"
               target="_blank"
               rel="noreferrer"
-              className="underline decoration-white/20 underline-offset-2 transition-colors hover:text-gold"
+              className="underline decoration-[rgb(var(--text-muted-rgb)/0.4)] underline-offset-2 transition-colors hover:text-gold"
             >
               vinish.dev
             </a>{' '}
@@ -544,13 +544,35 @@ export default function RoulettePage() {
         />
       )}
 
-      <RouletteQuickBetPad
-        bets={bets}
-        winningNumber={result ? result.result : null}
-        disabled={spinning}
-        onPlaceBet={addBet}
-        onRemoveBet={removeBet}
-      />
+      {/* Recent results */}
+      {recentResults.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[color:var(--text-muted)]">
+            Recent
+          </span>
+          {recentResults.map((entry, index) => (
+            <span
+              key={`${entry.result}-${index}`}
+              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white ${colorDotClass(entry.color)}`}
+            >
+              {entry.result}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Betting surface — casino felt table */}
+      <Card className="overflow-hidden">
+        <div className="bg-[linear-gradient(var(--felt-1),var(--felt-2))] p-4 sm:p-6">
+          <RouletteQuickBetPad
+            bets={bets}
+            winningNumber={result ? result.result : null}
+            disabled={spinning}
+            onPlaceBet={addBet}
+            onRemoveBet={removeBet}
+          />
+        </div>
+      </Card>
 
       <PayoutTable gameSlug="roulette" config={gameConfig} configError={gameConfigError} />
     </div>

@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from 'react';
 
-import { DollarSign } from '@/components/ui/Icons';
+import { Alert } from '@/components/ui/Alert';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
 
 const MIN_WITHDRAW = 500;
 const MAX_WITHDRAW = 10_000;
@@ -79,35 +83,37 @@ export default function WithdrawPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">Withdraw Credits</h1>
-        <span className="text-xs text-white/40 uppercase tracking-wider">
-          {MIN_WITHDRAW.toLocaleString()}–{MAX_WITHDRAW.toLocaleString()} credits
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-extrabold uppercase tracking-[0.2em] text-[color:var(--accent)] sm:text-3xl">
+          Withdraw Credits
+        </h1>
+        <Badge variant="gold">
+          {MIN_WITHDRAW.toLocaleString('en-US')}–{MAX_WITHDRAW.toLocaleString('en-US')} credits
+        </Badge>
       </div>
 
-      <div className="rounded-xl border border-gold/15 bg-white/5 p-6 shadow-inner">
+      <Card className="p-6">
         <div className="mb-6">
-          <p className="text-xs text-white/40 uppercase tracking-wider mb-2">
+          <p className="mb-2 text-xs uppercase tracking-wider text-[color:var(--text-muted)]">
             Your balance
           </p>
-          <p className="text-2xl font-bold text-white tabular-nums" id="withdraw-balance">
+          <p className="text-2xl font-bold tabular-nums text-[color:var(--text)]" id="withdraw-balance">
             {balance === null ? '—' : balance.toLocaleString('en-US')}
           </p>
         </div>
 
         {/* Cooldown notice */}
         {inCooldown && (
-          <div className="mb-6 rounded-lg border border-orange/30 bg-orange/10 p-4">
+          <div className="mb-6 rounded-lg border border-warning/30 bg-warning/10 p-4">
             <div className="flex items-start gap-3">
-              <span className="text-orange-400 mt-0.5">⏳</span>
+              <span className="mt-0.5 text-[color:var(--warning)]">⏳</span>
               <div>
-                <p className="text-sm font-semibold text-orange-300">
+                <p className="text-sm font-semibold text-[color:var(--warning)]">
                   Cooldown active
                 </p>
-                <p className="text-xs text-orange-200">
+                <p className="text-xs text-[rgb(var(--warning-rgb)/0.85)]">
                   You last withdrew less than 24 hours ago. Try again in about{' '}
-                  <span className="font-mono text-orange-400">{remainingHours}h</span>.
+                  <span className="font-mono text-[color:var(--warning)]">{remainingHours}h</span>.
                 </p>
               </div>
             </div>
@@ -116,10 +122,9 @@ export default function WithdrawPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-2 block text-sm text-white/60">
-              Credits to withdraw
-            </label>
-            <input
+            <Input
+              label="Credits to withdraw"
+              name="credits"
               type="number"
               value={credits}
               onChange={(e) => setCredits(e.target.value)}
@@ -127,55 +132,41 @@ export default function WithdrawPage() {
               max={MAX_WITHDRAW}
               step="10"
               placeholder="e.g. 500"
-              className="w-full rounded-lg border border-white/20 bg-white/5 px-4 py-3 text-white focus:border-gold focus:outline-none"
               disabled={status === 'loading' || inCooldown}
             />
-            <p className="mt-1 text-xs text-white/40">
+            <p className="mt-1 text-xs text-[color:var(--text-muted)]">
               {validCredits
-                ? `≈ ${gold.toLocaleString()} gold (10 credits = 1 gold)`
+                ? `≈ ${gold.toLocaleString('en-US')} gold (10 credits = 1 gold)`
                 : 'Enter a multiple of 10 credits'}
             </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className={`
-              w-full rounded-xl px-6 py-3 font-bold text-center transition-all
-              ${canSubmit
-                ? 'bg-gold text-background shadow-[0_0_20px_rgba(201,168,76,0.4)] hover:bg-gold-light'
-                : 'bg-white/5 border border-white/10 text-white/40 cursor-not-allowed'}
-            `}
-          >
+          <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!canSubmit}>
             {status === 'loading' ? 'Sending request…' : 'Request Withdrawal'}
-          </button>
+          </Button>
 
-          <p className="text-xs text-white/40">
-            10 credits = 1 gold · Min {MIN_WITHDRAW.toLocaleString()} credits ·
-            Max {MAX_WITHDRAW.toLocaleString()} credits · 24h cooldown between withdrawals
+          <p className="text-xs text-[color:var(--text-muted)]">
+            10 credits = 1 gold · Min {MIN_WITHDRAW.toLocaleString('en-US')} credits ·
+            Max {MAX_WITHDRAW.toLocaleString('en-US')} credits · 24h cooldown between withdrawals
           </p>
         </form>
-      </div>
+      </Card>
 
       {status !== 'idle' && (
-        <div className={`rounded-lg p-4 ${status === 'success'
-          ? 'border border-emerald/30 bg-emerald/10 text-emerald-300'
-          : 'border border-red/30 bg-red/10 text-red-300'}`}>
-          {statusMsg}
-        </div>
+        <Alert tone={status === 'success' ? 'success' : 'error'}>{statusMsg}</Alert>
       )}
 
-      <div className="rounded-lg border border-white/10 bg-white/5 p-4">
-        <p className="text-xs text-white/60 mb-2">
+      <Card className="p-4">
+        <p className="mb-2 text-xs text-[color:var(--text-muted)]">
           How it works:
         </p>
-        <ul className="text-sm text-white/50 space-y-1 list-disc list-inside">
+        <ul className="list-inside list-disc space-y-1 text-sm text-[color:var(--text-muted)]">
           <li>Submit a withdrawal request for credits you want to convert to gold.</li>
           <li>An admin is alerted and will complete the payout manually.</li>
           <li>Your credits are deducted only when the admin processes the request.</li>
           <li>One withdrawal per 24 hours (admin can override the cooldown).</li>
         </ul>
-      </div>
+      </Card>
     </div>
   );
 }

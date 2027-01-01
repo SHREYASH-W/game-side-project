@@ -81,9 +81,9 @@ export function RouletteQuickBetPad({
             ? `${label2} — ${amount} credits (right-click to clear)`
             : `Bet on ${label2}`
         }
-        className={`relative flex h-8 flex-col items-center justify-center rounded-[5px] border text-[11px] font-bold leading-none text-white/95 transition-all disabled:cursor-not-allowed disabled:opacity-60 ${className} ${
-          winning ? 'z-10 ring-2 ring-gold ring-offset-1 ring-offset-black' : ''
-        } ${amount > 0 ? 'border-gold/60' : 'border-white/15'} hover:brightness-125 active:scale-95`}
+        className={`relative flex h-8 flex-col items-center justify-center rounded-[5px] border text-[11px] font-bold leading-none text-[color:var(--text)] transition-all disabled:cursor-not-allowed disabled:opacity-60 ${className} ${
+          winning ? 'z-10 ring-2 ring-gold ring-offset-1 ring-offset-[color:var(--bg)]' : ''
+        } ${amount > 0 ? 'border-gold/60' : 'border-[color:var(--border)]'} hover:brightness-125 active:scale-95`}
       >
         <span>{label2}</span>
         {amount > 0 && (
@@ -115,10 +115,10 @@ export function RouletteQuickBetPad({
   };
 
   return (
-    <div className="rounded-xl border border-white/10 bg-black/30 p-3">
-      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] uppercase tracking-widest text-white/40">
+    <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.4)] p-3">
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] uppercase tracking-widest text-[color:var(--text-muted)]">
         <span>Quick Bet Pad</span>
-        <span className="hidden normal-case tracking-normal text-white/35 sm:inline">
+        <span className="hidden normal-case tracking-normal text-[rgb(var(--text-muted-rgb)/0.8)] sm:inline">
           Click to add a chip · right-click a spot to clear it
         </span>
       </div>

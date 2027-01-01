@@ -202,17 +202,17 @@ function RouletteTable({ config }: { config: unknown }) {
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="border-b border-white/10">
-          <th className="pb-2 text-left font-semibold text-white/50">Bet Type</th>
-          <th className="pb-2 text-right font-semibold text-white/50">Probability</th>
-          <th className="pb-2 text-right font-semibold text-white/50">Payout</th>
+        <tr className="border-b border-[color:var(--border)]">
+          <th className="pb-2 text-left font-semibold text-[color:var(--text-muted)]">Bet Type</th>
+          <th className="pb-2 text-right font-semibold text-[color:var(--text-muted)]">Probability</th>
+          <th className="pb-2 text-right font-semibold text-[color:var(--text-muted)]">Payout</th>
         </tr>
       </thead>
       <tbody>
         {betTypes.map((row) => (
-          <tr key={row.label} className="border-b border-white/5">
-            <td className="py-1.5 text-white/80">{row.label}</td>
-            <td className="py-1.5 text-right text-white/60">{row.probability}</td>
+          <tr key={row.label} className="border-b border-[rgb(var(--border-rgb)/0.5)]">
+            <td className="py-1.5 text-[color:var(--text)]">{row.label}</td>
+            <td className="py-1.5 text-right text-[color:var(--text-muted)]">{row.probability}</td>
             <td className="py-1.5 text-right font-bold text-gold">{row.multiplier}</td>
           </tr>
         ))}
@@ -244,28 +244,28 @@ function SlotsTable({ config }: { config: unknown }) {
     <div className="space-y-3">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-white/10">
-            <th className="pb-2 text-left font-semibold text-white/50">Symbol Combo</th>
-            <th className="pb-2 text-right font-semibold text-white/50">Multiplier</th>
+          <tr className="border-b border-[color:var(--border)]">
+            <th className="pb-2 text-left font-semibold text-[color:var(--text-muted)]">Symbol Combo</th>
+            <th className="pb-2 text-right font-semibold text-[color:var(--text-muted)]">Multiplier</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.combo} className="border-b border-white/5">
-              <td className="py-1.5 text-white/80">{row.combo}</td>
+            <tr key={row.combo} className="border-b border-[rgb(var(--border-rgb)/0.5)]">
+              <td className="py-1.5 text-[color:var(--text)]">{row.combo}</td>
               <td className="py-1.5 text-right font-bold text-gold">{row.multiplier}×</td>
             </tr>
           ))}
           {jackpot.enabled && (
-            <tr className="border-b border-white/5">
+            <tr className="border-b border-[rgb(var(--border-rgb)/0.5)]">
               <td className="py-1.5 text-gold/80">Jackpot (all 💎)</td>
               <td className="py-1.5 text-right font-bold text-gold">Progressive</td>
             </tr>
           )}
         </tbody>
       </table>
-      <div className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-2 text-sm">
-        <span className="text-white/60">Theoretical RTP</span>
+      <div className="flex items-center justify-between rounded-lg bg-[rgb(var(--surface-rgb)/0.5)] px-3 py-2 text-sm">
+        <span className="text-[color:var(--text-muted)]">Theoretical RTP</span>
         <span className="font-bold text-gold">{(rtp * 100).toFixed(2)}%</span>
       </div>
     </div>
@@ -287,23 +287,23 @@ function BlackjackTable({ config }: { config: unknown }) {
     <div className="space-y-3">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-white/10">
-            <th className="pb-2 text-left font-semibold text-white/50">Outcome</th>
-            <th className="pb-2 text-right font-semibold text-white/50">Result</th>
+          <tr className="border-b border-[color:var(--border)]">
+            <th className="pb-2 text-left font-semibold text-[color:var(--text-muted)]">Outcome</th>
+            <th className="pb-2 text-right font-semibold text-[color:var(--text-muted)]">Result</th>
           </tr>
         </thead>
         <tbody>
           {outcomes.map((row) => (
-            <tr key={row.label} className="border-b border-white/5">
-              <td className="py-1.5 text-white/80">{row.label}</td>
+            <tr key={row.label} className="border-b border-[rgb(var(--border-rgb)/0.5)]">
+              <td className="py-1.5 text-[color:var(--text)]">{row.label}</td>
               <td className="py-1.5 text-right font-bold text-gold">{row.result}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="rounded-lg bg-white/5 px-3 py-2 text-sm text-white/60 space-y-1">
-        <p>Dealer rules: stands on <span className="text-white/80 font-semibold">{dealerStandsOn}</span></p>
-        <p>Decks in shoe: <span className="text-white/80 font-semibold">{deckCount}</span></p>
+      <div className="rounded-lg bg-[rgb(var(--surface-rgb)/0.5)] px-3 py-2 text-sm text-[color:var(--text-muted)] space-y-1">
+        <p>Dealer rules: stands on <span className="text-[color:var(--text)] font-semibold">{dealerStandsOn}</span></p>
+        <p>Decks in shoe: <span className="text-[color:var(--text)] font-semibold">{deckCount}</span></p>
         <p>Hit, Stand, Double Down and Split supported.</p>
       </div>
     </div>
@@ -330,8 +330,8 @@ function SimpleTable({ rows }: { rows: Array<{ label: string; value: string }> }
     <table className="w-full text-sm">
       <tbody>
         {rows.map((row) => (
-          <tr key={row.label} className="border-b border-white/5">
-            <td className="py-1.5 text-white/60">{row.label}</td>
+          <tr key={row.label} className="border-b border-[rgb(var(--border-rgb)/0.5)]">
+            <td className="py-1.5 text-[color:var(--text-muted)]">{row.label}</td>
             <td className="py-1.5 text-right font-bold text-gold">{row.value}</td>
           </tr>
         ))}
@@ -359,7 +359,7 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
   function renderContent() {
     if (configError) {
       return (
-        <p className="text-sm text-amber-400/80">
+        <p className="text-sm text-warning">
           Could not load current configuration. Payout details are unavailable.
         </p>
       );
@@ -378,15 +378,15 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
       case 'poker':
         return <PokerTable config={config} />;
       default:
-        return <p className="text-sm text-white/50">No payout table available for this game.</p>;
+        return <p className="text-sm text-[color:var(--text-muted)]">No payout table available for this game.</p>;
     }
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-black/30">
+    <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.5)]">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-white/60 transition-colors hover:text-white/80"
+        className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-[color:var(--text-muted)] transition-colors hover:text-[color:var(--text)]"
         aria-expanded={open}
       >
         <span className="flex items-center gap-2">
@@ -396,7 +396,7 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ duration: 0.2 }}
-          className="text-white/40"
+          className="text-[rgb(var(--text-muted-rgb)/0.8)]"
         >
           ▾
         </motion.span>
@@ -412,7 +412,7 @@ export function PayoutTable({ gameSlug, config, configError, diceContext }: Payo
             transition={{ duration: 0.25, ease: 'easeInOut' }}
             className="overflow-hidden"
           >
-            <div className="border-t border-white/10 px-4 py-4">{renderContent()}</div>
+            <div className="border-t border-[color:var(--border)] px-4 py-4">{renderContent()}</div>
           </motion.div>
         )}
       </AnimatePresence>

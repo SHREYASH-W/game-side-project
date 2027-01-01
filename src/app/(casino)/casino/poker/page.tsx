@@ -2,9 +2,14 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 
+import { GamePageHeader } from '@/components/games/GamePageHeader';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
+import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 
 interface TableInfo {
   id: string;
@@ -106,21 +111,17 @@ export default function PokerLobbyPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-4xl font-bold tracking-widest text-gold">POKER</h1>
-          <p className="mt-1 text-white/50">Texas Hold&#39;em — 2-6 players</p>
-        </div>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="rounded-xl bg-gold px-6 py-3 font-bold text-background hover:bg-gold-light transition-colors"
-        >
+      <GamePageHeader emoji="♠️" title="Poker" breadcrumb="Poker">
+        <span className="hidden text-[11px] uppercase tracking-[0.25em] text-[color:var(--text-muted)] lg:inline">
+          Texas Hold&apos;em · 2–6 players
+        </span>
+        <Button variant="primary" onClick={() => setShowCreate(true)}>
           Create Table
-        </button>
-      </div>
+        </Button>
+      </GamePageHeader>
 
       {error && (
-        <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-4 text-red-400">
+        <div className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-[color:var(--danger)]">
           {error}
         </div>
       )}
@@ -129,146 +130,153 @@ export default function PokerLobbyPage() {
       <PayoutTable gameSlug="poker" config={gameConfig} configError={gameConfigError} />
 
       {/* Public tables */}
-      <div className="glass-panel border-gold/20 p-6">
-        <h2 className="mb-4 text-lg font-bold text-gold">Public Tables</h2>
+      <Card className="p-6">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-[color:var(--accent)]">Public Tables</h2>
+          <Badge variant="info">{tables.length} live</Badge>
+        </div>
         {tables.length === 0 ? (
-          <p className="text-white/40 text-sm">No public tables. Create one to start playing!</p>
+          <p className="text-sm text-[color:var(--text-muted)]">
+            No public tables. Create one to start playing!
+          </p>
         ) : (
           <div className="space-y-3">
             {tables.map((t) => (
-              <div key={t.id} className="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-4 py-3">
+              <Card
+                key={t.id}
+                className="flex flex-wrap items-center justify-between gap-3 border-[rgb(var(--border-rgb)/0.8)] px-4 py-3"
+              >
                 <div>
-                  <p className="font-semibold text-white">{t.name}</p>
-                  <p className="text-sm text-white/50">
+                  <p className="font-semibold text-[color:var(--text)]">{t.name}</p>
+                  <p className="text-sm text-[color:var(--text-muted)]">
                     {t.occupiedSeats}/{t.maxSeats} seats
                   </p>
                 </div>
                 <div className="flex gap-2">
                   {t.canDelete && (
-                    <button
+                    <Button
+                      variant="danger"
+                      size="sm"
                       onClick={() => void handleDeleteTable(t.id)}
                       disabled={deletingTableId === t.id}
-                      className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm font-bold text-red-400 hover:bg-red-500/20 disabled:opacity-40 transition-colors"
                     >
                       {deletingTableId === t.id ? 'Deleting…' : 'Delete'}
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
+                    variant={t.occupiedSeats >= t.maxSeats ? 'secondary' : 'primary'}
+                    size="sm"
                     onClick={() => handleJoinPublic(t.id)}
                     disabled={t.occupiedSeats >= t.maxSeats}
-                    className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold text-gold hover:bg-gold/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     {t.occupiedSeats >= t.maxSeats ? 'Full' : 'Join'}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             ))}
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Join by code */}
-      <div className="glass-panel border-gold/20 p-6">
-        <h2 className="mb-4 text-lg font-bold text-gold">Join Private Table</h2>
-        <div className="flex gap-3 flex-wrap">
-          <input
-            type="text"
-            placeholder="Table ID"
-            value={joinTableId}
-            onChange={(e) => setJoinTableId(e.target.value)}
-            className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white placeholder-white/30 focus:border-gold focus:outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Join Code"
-            value={joinCodeInput}
-            onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-            className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white uppercase placeholder-white/30 focus:border-gold focus:outline-none"
-          />
-          <input
-            type="number"
-            placeholder="Buy-in"
-            value={createBuyIn}
-            onChange={(e) => setCreateBuyIn(Math.max(1, parseInt(e.target.value) || 500))}
-            className="w-28 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white focus:border-gold focus:outline-none"
-          />
-          <button
-            onClick={handleJoinByCode}
-            className="rounded-lg border border-gold/40 bg-gold/10 px-4 py-2 text-sm font-bold text-gold hover:bg-gold/20 transition-colors"
-          >
-            Join
-          </button>
+      <Card className="p-6">
+        <h2 className="mb-4 text-lg font-bold text-[color:var(--accent)]">Join Private Table</h2>
+        <div className="flex flex-wrap gap-3">
+          <div className="min-w-[180px] flex-1">
+            <Input
+              label="Table ID"
+              name="joinTableId"
+              type="text"
+              placeholder="Table ID"
+              value={joinTableId}
+              onChange={(e) => setJoinTableId(e.target.value)}
+            />
+          </div>
+          <div className="min-w-[180px] flex-1">
+            <Input
+              label="Join Code"
+              name="joinCode"
+              type="text"
+              placeholder="Join Code"
+              value={joinCodeInput}
+              onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+              className="uppercase"
+            />
+          </div>
+          <div className="w-32">
+            <Input
+              label="Buy-in"
+              name="joinBuyIn"
+              type="number"
+              value={createBuyIn}
+              onChange={(e) => setCreateBuyIn(Math.max(1, parseInt(e.target.value) || 500))}
+            />
+          </div>
+          <div className="flex items-end">
+            <Button variant="secondary" onClick={handleJoinByCode}>
+              Join
+            </Button>
+          </div>
         </div>
-      </div>
+      </Card>
 
       {/* Create table modal */}
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="glass-panel border-gold/30 p-8 w-full max-w-md space-y-5"
-          >
-            <h2 className="text-2xl font-bold text-gold">Create Table</h2>
+      <Modal open={showCreate} onClose={() => { setShowCreate(false); setJoinCode(''); setError(''); }} title="Create Table">
+        <div className="space-y-5">
+          <div className="space-y-4">
+            <Input
+              label="Table Name"
+              name="createName"
+              type="text"
+              value={createName}
+              onChange={(e) => setCreateName(e.target.value)}
+              placeholder="My Poker Table"
+            />
 
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm text-white/60">Table Name</label>
-                <input
-                  type="text"
-                  value={createName}
-                  onChange={(e) => setCreateName(e.target.value)}
-                  placeholder="My Poker Table"
-                  className="mt-1 w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white placeholder-white/30 focus:border-gold focus:outline-none"
-                />
-              </div>
+            <Input
+              label="Buy-in Amount"
+              name="createBuyIn"
+              type="number"
+              value={createBuyIn}
+              onChange={(e) => setCreateBuyIn(Math.max(1, parseInt(e.target.value) || 500))}
+            />
 
-              <div>
-                <label className="text-sm text-white/60">Buy-in Amount</label>
-                <input
-                  type="number"
-                  value={createBuyIn}
-                  onChange={(e) => setCreateBuyIn(Math.max(1, parseInt(e.target.value) || 500))}
-                  className="mt-1 w-full rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-white focus:border-gold focus:outline-none"
-                />
-              </div>
+            <label className="flex cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={createPrivate}
+                onChange={(e) => setCreatePrivate(e.target.checked)}
+                className="rounded accent-[color:var(--accent)]"
+              />
+              <span className="text-[color:var(--text-muted)]">Private table (requires join code)</span>
+            </label>
+          </div>
 
-              <label className="flex items-center gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={createPrivate}
-                  onChange={(e) => setCreatePrivate(e.target.checked)}
-                  className="rounded"
-                />
-                <span className="text-white/70">Private table (requires join code)</span>
-              </label>
+          {joinCode && (
+            <div className="rounded-lg border border-gold/30 bg-gold/10 p-3 text-center">
+              <p className="text-sm text-[color:var(--text-muted)]">Your join code:</p>
+              <p className="text-2xl font-bold tracking-widest text-gold">{joinCode}</p>
             </div>
+          )}
 
-            {joinCode && (
-              <div className="rounded-lg border border-gold/30 bg-gold/10 p-3 text-center">
-                <p className="text-sm text-white/60">Your join code:</p>
-                <p className="text-2xl font-bold tracking-widest text-gold">{joinCode}</p>
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                onClick={handleCreate}
-                disabled={loading}
-                className="flex-1 rounded-xl bg-gold py-3 font-bold text-background hover:bg-gold-light disabled:opacity-40 transition-colors"
-              >
-                {loading ? 'Creating…' : 'Create'}
-              </button>
-              <button
-                onClick={() => { setShowCreate(false); setJoinCode(''); setError(''); }}
-                className="rounded-xl border border-white/20 px-6 py-3 text-white/70 hover:bg-white/10 transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
-          </motion.div>
+          <div className="flex gap-3">
+            <Button
+              variant="primary"
+              className="flex-1"
+              onClick={handleCreate}
+              disabled={loading}
+            >
+              {loading ? 'Creating…' : 'Create'}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => { setShowCreate(false); setJoinCode(''); setError(''); }}
+            >
+              Cancel
+            </Button>
+          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

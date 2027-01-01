@@ -4,9 +4,9 @@ import { useState, useCallback } from 'react';
 import { motion } from 'framer-motion';
 
 import { BetControls } from '@/components/games/BetControls';
+import { GamePageHeader } from '@/components/games/GamePageHeader';
 import { GamePanel } from '@/components/games/GamePanel';
 import { ResultBanner } from '@/components/games/ResultBanner';
-import { BalanceBadge } from '@/components/games/BalanceBadge';
 import { PayoutTable, useGameConfig } from '@/components/games/PayoutTable';
 import { useToast } from '@/components/ui/Toast';
 import { useBalance } from '@/hooks/use-balance';
@@ -14,7 +14,7 @@ import { useBalance } from '@/hooks/use-balance';
 type CoinSide = 'heads' | 'tails';
 
 export default function CoinflipPage() {
-  const { balance, setBalance } = useBalance(0);
+  const { setBalance } = useBalance(0);
   const {
     config: gameConfig,
     error: gameConfigError,
@@ -66,10 +66,7 @@ export default function CoinflipPage() {
 
   return (
     <div className="mx-auto max-w-lg space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">COIN FLIP</h1>
-        <BalanceBadge balance={balance} />
-      </div>
+      <GamePageHeader emoji="🪙" title="Coin Flip" breadcrumb="Coin Flip" />
 
       {/* Coin animation */}
       <div className="flex justify-center py-8">
@@ -80,7 +77,7 @@ export default function CoinflipPage() {
               : { rotateY: 0 }
           }
           transition={{ duration: 1.2, ease: 'easeOut' }}
-          className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-gold bg-gold/20 text-6xl shadow-xl shadow-gold/20"
+          className="flex h-32 w-32 items-center justify-center rounded-full border-4 border-[color:var(--accent)] bg-[rgb(var(--accent-rgb)/0.2)] text-6xl shadow-xl shadow-[rgb(var(--accent-rgb)/0.2)]"
         >
           {result ? (result.outcome === 'heads' ? '👑' : '🦅') : choice === 'heads' ? '👑' : '🦅'}
         </motion.div>
@@ -94,8 +91,8 @@ export default function CoinflipPage() {
               onClick={() => setChoice(side)}
               className={`rounded-xl border py-4 text-lg font-bold capitalize transition-all ${
                 choice === side
-                  ? 'border-gold bg-gold/20 text-gold'
-                  : 'border-white/20 text-white/60 hover:border-white/40'
+                  ? 'border-[color:var(--accent)] bg-[rgb(var(--accent-rgb)/0.2)] text-[color:var(--accent)]'
+                  : 'border-[color:var(--border)] text-[color:var(--text-muted)] hover:border-[color:var(--accent)]'
               }`}
             >
               {side === 'heads' ? '👑 Heads' : '🦅 Tails'}
