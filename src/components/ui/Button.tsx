@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'warning';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   children: ReactNode;
@@ -16,7 +16,11 @@ const VARIANTS: Record<NonNullable<ButtonProps['variant']>, string> = {
   ghost:
     'text-[color:var(--accent)] font-medium hover:bg-[rgb(var(--accent-rgb)/0.08)]',
   danger:
-    'bg-[color:var(--danger)] text-white font-semibold hover:brightness-110',
+    'bg-[color:var(--danger)] text-[color:var(--text)] font-semibold hover:brightness-110',
+  success:
+    'bg-[color:var(--success)] text-[color:var(--text)] font-semibold hover:brightness-110',
+  warning:
+    'bg-[color:var(--warning)] text-[color:var(--bg)] font-semibold hover:brightness-110',
 };
 
 const SIZES: Record<NonNullable<ButtonProps['size']>, string> = {

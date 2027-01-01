@@ -27,25 +27,25 @@ export default function LeaderboardPage() {
 
   const rankStyle = (rank: number) => {
     if (rank === 1) return 'text-gold text-xl';
-    if (rank === 2) return 'text-gray-400 text-lg';
-    if (rank === 3) return 'text-amber-600 text-lg';
-    return 'text-white/40';
+    if (rank === 2) return 'text-[color:var(--text-muted)] text-lg';
+    if (rank === 3) return 'text-warning text-lg';
+    return 'text-[color:var(--text-muted)]';
   };
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="text-3xl font-bold text-gold">LEADERBOARD</h1>
-      <p className="text-white/40 text-sm">Top 50 players by total winnings</p>
+      <p className="text-sm text-[color:var(--text-muted)]">Top 50 players by total winnings</p>
 
       <div className="glass-panel border-gold/20 overflow-hidden">
         {loading ? (
-          <p className="p-6 text-white/50">Loading...</p>
+          <p className="p-6 text-[color:var(--text-muted)]">Loading...</p>
         ) : entries.length === 0 ? (
-          <p className="p-6 text-white/50">No players yet.</p>
+          <p className="p-6 text-[color:var(--text-muted)]">No players yet.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-white/10 text-left text-white/40">
+              <tr className="border-b border-[color:var(--border)] text-left text-[color:var(--text-muted)]">
                 <th className="px-4 py-3">#</th>
                 <th className="px-4 py-3">Player</th>
                 <th className="px-4 py-3 text-right">Total Won</th>
@@ -57,8 +57,8 @@ export default function LeaderboardPage() {
                 <tr
                   key={entry.userId}
                   className={clsx(
-                    'border-b border-white/5',
-                    entry.rank <= 3 ? 'bg-gold/5' : 'hover:bg-white/5',
+                    'border-b border-[rgb(var(--border-rgb)/0.5)]',
+                    entry.rank <= 3 ? 'bg-gold/5' : 'hover:bg-[rgb(var(--surface-rgb)/0.5)]',
                   )}
                 >
                   <td className={clsx('px-4 py-3 font-bold', rankStyle(entry.rank))}>
@@ -74,15 +74,15 @@ export default function LeaderboardPage() {
                         </div>
                       )}
                       <div>
-                        <p className="font-medium text-white">{entry.displayName || entry.username}</p>
-                        <p className="text-xs text-white/40">@{entry.username}</p>
+                        <p className="font-medium text-[color:var(--text)]">{entry.displayName || entry.username}</p>
+                        <p className="text-xs text-[color:var(--text-muted)]">@{entry.username}</p>
                       </div>
                     </div>
                   </td>
                   <td className="px-4 py-3 text-right font-bold text-gold">
                     {entry.totalWon.toLocaleString('en-US')}
                   </td>
-                  <td className="px-4 py-3 text-right text-white/50">
+                  <td className="px-4 py-3 text-right text-[color:var(--text-muted)]">
                     {entry.gamesPlayed}
                   </td>
                 </tr>

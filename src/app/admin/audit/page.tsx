@@ -2,6 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+
 interface AuditItem {
   id: string;
   action: string;
@@ -57,53 +62,62 @@ export default function AuditLogPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-widest" style={{ color: '#c9a84c' }}>
-        AUDIT LOG
-      </h1>
+      <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">AUDIT LOG</h1>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <input
-          type="text"
-          placeholder="Action type…"
-          value={filters.action}
-          onChange={(e) => { setFilters((f) => ({ ...f, action: e.target.value })); setPage(1); }}
-          className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none"
-        />
-        <input
-          type="date"
-          value={filters.from}
-          onChange={(e) => { setFilters((f) => ({ ...f, from: e.target.value })); setPage(1); }}
-          className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none"
-          style={{ colorScheme: 'dark' }}
-        />
-        <input
-          type="date"
-          value={filters.to}
-          onChange={(e) => { setFilters((f) => ({ ...f, to: e.target.value })); setPage(1); }}
-          className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:outline-none"
-          style={{ colorScheme: 'dark' }}
-        />
-        <input
-          type="text"
-          placeholder="Target user ID…"
-          value={filters.targetUserId}
-          onChange={(e) => { setFilters((f) => ({ ...f, targetUserId: e.target.value })); setPage(1); }}
-          className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none"
-        />
-        <button
-          onClick={() => { setFilters({ action: '', from: '', to: '', targetUserId: '' }); setPage(1); }}
-          className="rounded px-3 py-2 text-sm text-white/50 border border-white/20 hover:text-white transition-colors"
-        >
-          Clear
-        </button>
-      </div>
+      <Card className="p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <Input
+            label="Action"
+            name="audit-action"
+            type="text"
+            placeholder="Action type…"
+            value={filters.action}
+            onChange={(e) => { setFilters((f) => ({ ...f, action: e.target.value })); setPage(1); }}
+            className="w-56"
+          />
+          <Input
+            label="From"
+            name="audit-from"
+            type="date"
+            value={filters.from}
+            onChange={(e) => { setFilters((f) => ({ ...f, from: e.target.value })); setPage(1); }}
+            className="w-44"
+            style={{ colorScheme: 'dark' }}
+          />
+          <Input
+            label="To"
+            name="audit-to"
+            type="date"
+            value={filters.to}
+            onChange={(e) => { setFilters((f) => ({ ...f, to: e.target.value })); setPage(1); }}
+            className="w-44"
+            style={{ colorScheme: 'dark' }}
+          />
+          <Input
+            label="Target"
+            name="audit-target"
+            type="text"
+            placeholder="Target user ID…"
+            value={filters.targetUserId}
+            onChange={(e) => { setFilters((f) => ({ ...f, targetUserId: e.target.value })); setPage(1); }}
+            className="w-64"
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => { setFilters({ action: '', from: '', to: '', targetUserId: '' }); setPage(1); }}
+          >
+            Clear
+          </Button>
+        </div>
+      </Card>
 
       {/* Table */}
-      <div className="rounded-xl border border-white/10 overflow-auto">
+      <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-white/10 text-xs text-white/40 uppercase tracking-wider">
+            <tr className="border-b border-[color:var(--border)] text-xs uppercase tracking-wider text-[color:var(--text-muted)]">
               <th className="px-4 py-3 text-left">Time</th>
               <th className="px-4 py-3 text-left">Admin</th>
               <th className="px-4 py-3 text-left">Action</th>
@@ -114,43 +128,38 @@ export default function AuditLogPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-white/30">Loading…</td>
+                <td colSpan={5} className="px-4 py-10 text-center text-[color:var(--text-muted)]">Loading…</td>
               </tr>
             ) : items.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-white/30">No audit entries found.</td>
+                <td colSpan={5} className="px-4 py-10 text-center text-[color:var(--text-muted)]">No audit entries found.</td>
               </tr>
             ) : (
               items.map((item) => (
                 <>
                   <tr
                     key={item.id}
-                    className="border-b border-white/5 hover:bg-white/5 transition-colors cursor-pointer"
+                    className="cursor-pointer border-b border-[rgb(var(--border-rgb)/0.5)] transition-colors hover:bg-[rgb(var(--accent-rgb)/0.05)]"
                     onClick={() => toggleExpanded(item.id)}
                   >
-                    <td className="px-4 py-3 text-white/40 text-xs whitespace-nowrap">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-[color:var(--text-muted)]">
                       {new Date(item.createdAt).toLocaleString('en-US')}
                     </td>
-                    <td className="px-4 py-3 font-medium text-white/80">{item.admin.username}</td>
+                    <td className="px-4 py-3 font-medium text-[color:var(--text)]">{item.admin.username}</td>
                     <td className="px-4 py-3">
-                      <span
-                        className="rounded-full px-2 py-0.5 text-xs font-mono"
-                        style={{ background: 'rgba(201,168,76,0.15)', color: '#c9a84c' }}
-                      >
-                        {item.action}
-                      </span>
+                      <Badge className="font-mono">{item.action}</Badge>
                     </td>
-                    <td className="px-4 py-3 text-white/60">
+                    <td className="px-4 py-3 text-[color:var(--text-muted)]">
                       {item.targetUser?.username ?? item.targetUserId ?? '—'}
                     </td>
-                    <td className="px-4 py-3 text-white/40 text-xs">
+                    <td className="px-4 py-3 text-xs text-[color:var(--text-muted)]">
                       {expanded.has(item.id) ? '▲ hide' : '▼ show'}
                     </td>
                   </tr>
                   {expanded.has(item.id) && (
-                    <tr key={`${item.id}-detail`} className="bg-white/[0.02]">
+                    <tr key={`${item.id}-detail`} className="bg-[rgb(var(--bg-rgb)/0.4)]">
                       <td colSpan={5} className="px-4 py-3">
-                        <pre className="text-xs text-white/60 font-mono whitespace-pre-wrap overflow-auto max-h-40">
+                        <pre className="max-h-40 overflow-auto whitespace-pre-wrap font-mono text-xs text-[color:var(--text-muted)]">
                           {JSON.stringify(item.details, null, 2)}
                         </pre>
                       </td>
@@ -161,28 +170,25 @@ export default function AuditLogPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
 
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="flex items-center gap-2 text-sm">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
-          >
+          <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
             Prev
-          </button>
-          <span className="text-white/40">
+          </Button>
+          <span className="text-[color:var(--text-muted)]">
             Page {page} of {totalPages} ({total} total)
           </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          <Button
+            size="sm"
+            variant="secondary"
             disabled={page === totalPages}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </div>

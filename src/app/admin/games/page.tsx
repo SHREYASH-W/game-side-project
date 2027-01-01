@@ -3,6 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { computeSlotsRtp } from '@/lib/games/slots-rtp';
 
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+
 interface GameConfig {
   id: string;
   gameSlug: string;
@@ -29,46 +34,36 @@ function tryJson(val: unknown): string {
 // Slots RTP badge
 // ---------------------------------------------------------------------------
 
+type BadgeVariant = 'success' | 'warning' | 'danger';
 
 function SlotsRtpBadge({ jsonText }: { jsonText: string }) {
   const result = useMemo(() => computeSlotsRtp(jsonText), [jsonText]);
 
   if (!result.ok) {
     return (
-      <div className="flex items-center gap-2 mt-2">
-        <span className="text-xs text-white/40">Theoretical RTP:</span>
-        <span
-          className="rounded px-2 py-0.5 text-xs font-semibold"
-          style={{ background: '#7f1d1d', color: '#fca5a5' }}
-        >
-          Error — {result.error}
-        </span>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="text-xs text-[color:var(--text-muted)]">Theoretical RTP:</span>
+        <Badge variant="danger">Error — {result.error}</Badge>
       </div>
     );
   }
 
   const rtp = result.rtp;
-  let bg: string;
-  let fg: string;
+  let variant: BadgeVariant;
   if (rtp > 100) {
-    bg = '#7f1d1d'; fg = '#fca5a5'; // red — above 100%
+    variant = 'danger'; // above 100%
   } else if (rtp >= 95) {
-    bg = '#14532d'; fg = '#86efac'; // green — 95–100%
+    variant = 'success'; // 95–100%
   } else if (rtp >= 90) {
-    bg = '#78350f'; fg = '#fcd34d'; // amber — 90–95%
+    variant = 'warning'; // 90–95%
   } else {
-    bg = '#7f1d1d'; fg = '#fca5a5'; // red — below 90%
+    variant = 'danger'; // below 90%
   }
 
   return (
-    <div className="flex items-center gap-2 mt-2">
-      <span className="text-xs text-white/40">Theoretical RTP:</span>
-      <span
-        className="rounded px-2 py-0.5 text-xs font-semibold"
-        style={{ background: bg, color: fg }}
-      >
-        {rtp.toFixed(1)}%
-      </span>
+    <div className="mt-2 flex items-center gap-2">
+      <span className="text-xs text-[color:var(--text-muted)]">Theoretical RTP:</span>
+      <Badge variant={variant}>{rtp.toFixed(1)}%</Badge>
     </div>
   );
 }
@@ -138,78 +133,86 @@ function GameCard({ config, onSaved }: { config: GameConfig; onSaved: () => void
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-6 space-y-4">
+    <Card className="space-y-4 p-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold" style={{ color: '#c9a84c' }}>
-          {config.name}
-        </h2>
-        <label className="flex items-center gap-2 cursor-pointer">
-          <span className="text-xs text-white/50">Enabled</span>
-          <div
-            className={`w-9 h-5 rounded-full transition-colors relative ${form.isEnabled ? '' : ''}`}
-            style={{ background: form.isEnabled ? '#10b981' : '#374151' }}
+        <h2 className="text-lg font-bold text-[color:var(--accent)]">{config.name}</h2>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
+            {form.isEnabled ? 'Enabled' : 'Disabled'}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.isEnabled}
+            aria-label={`Toggle ${config.name} availability`}
             onClick={() => setForm((f) => ({ ...f, isEnabled: !f.isEnabled }))}
+            className={`relative h-6 w-11 rounded-full border transition-colors ${
+              form.isEnabled
+                ? 'border-[color:var(--success)] bg-[color:var(--success)]'
+                : 'border-[color:var(--border)] bg-[color:var(--border)]'
+            }`}
           >
-            <div
-              className="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform"
-              style={{ transform: form.isEnabled ? 'translateX(16px)' : 'translateX(2px)' }}
+            <span
+              aria-hidden
+              className={`absolute top-[3px] left-0 rounded-full bg-[color:var(--text)] shadow transition-transform ${
+                form.isEnabled ? 'translate-x-[24px]' : 'translate-x-[3px]'
+              }`}
+              style={{ height: 18, width: 18 }}
             />
-          </div>
-        </label>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         {(['entryFee', 'minBet', 'maxBet'] as const).map((field) => (
-          <div key={field}>
-            <label className="text-xs text-white/40 block mb-1">{field}</label>
-            <input
-              type="number"
-              min={0}
-              value={form[field]}
-              onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
-              className="w-full rounded border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white focus:outline-none"
-            />
-          </div>
-        ))}
-        <div>
-          <label className="text-xs text-white/40 block mb-1">payoutMultiplier</label>
-          <input
+          <Input
+            key={field}
+            label={field}
+            name={`${config.gameSlug}-${field}`}
             type="number"
-            step="0.01"
-            min={0.1}
-            max={100}
-            value={form.payoutMultiplier}
-            onChange={(e) => setForm((f) => ({ ...f, payoutMultiplier: e.target.value }))}
-            className="w-full rounded border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white focus:outline-none"
+            min={0}
+            value={form[field]}
+            onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
           />
-        </div>
+        ))}
+        <Input
+          label="payoutMultiplier"
+          name={`${config.gameSlug}-payoutMultiplier`}
+          type="number"
+          step="0.01"
+          min={0.1}
+          max={100}
+          value={form.payoutMultiplier}
+          onChange={(e) => setForm((f) => ({ ...f, payoutMultiplier: e.target.value }))}
+        />
       </div>
 
       <div>
-        <label className="text-xs text-white/40 block mb-1">customConfig (JSON)</label>
+        <label
+          htmlFor={`${config.gameSlug}-customConfig`}
+          className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[color:var(--text-muted)]"
+        >
+          customConfig (JSON)
+        </label>
         <textarea
+          id={`${config.gameSlug}-customConfig`}
           value={form.customConfig}
           onChange={(e) => setForm((f) => ({ ...f, customConfig: e.target.value }))}
           rows={5}
-          className="w-full rounded border border-white/20 bg-white/5 px-3 py-2 text-xs text-white font-mono focus:outline-none resize-y"
+          className="w-full resize-y rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-2 font-mono text-xs text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)] focus:ring-2 focus:ring-[rgb(var(--accent-rgb)/0.2)]"
         />
         {config.gameSlug === 'slots' && (
           <SlotsRtpBadge jsonText={form.customConfig} />
         )}
       </div>
 
-      {toast && <div className="text-xs font-medium" style={{ color: '#10b981' }}>{toast}</div>}
-      {error && <div className="text-xs font-medium" style={{ color: '#ef4444' }}>{error}</div>}
+      {toast && <div className="text-xs font-medium text-[color:var(--success)]">{toast}</div>}
+      {error && <div className="text-xs font-medium text-[color:var(--danger)]">{error}</div>}
 
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="rounded px-4 py-2 text-sm font-semibold transition-opacity disabled:opacity-50"
-        style={{ background: '#c9a84c', color: '#000' }}
-      >
-        {saving ? 'Saving…' : 'Save'}
-      </button>
-    </div>
+      <Button onClick={handleSave} loading={saving}>
+        Save
+      </Button>
+    </Card>
   );
 }
 
@@ -233,11 +236,11 @@ export default function GamesConfigPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-widest" style={{ color: '#c9a84c' }}>
+      <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">
         GAME CONFIGURATION
       </h1>
       {loading ? (
-        <p className="text-white/40">Loading…</p>
+        <p className="text-[color:var(--text-muted)]">Loading…</p>
       ) : (
         <div className="grid gap-6 md:grid-cols-2">
           {configs.map((c) => (

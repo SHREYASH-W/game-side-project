@@ -1,6 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
 
 interface RequestItem {
   id: string;
@@ -16,6 +20,22 @@ interface RequestItem {
   user: { id: string; username: string };
   admin: { id: string; username: string } | null;
 }
+
+type BadgeVariant = 'success' | 'warning' | 'danger' | 'info';
+
+const TYPE_VARIANTS: Record<string, BadgeVariant> = {
+  WITHDRAWAL: 'warning',
+  BUY: 'info',
+};
+
+const STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  PENDING: 'warning',
+  COMPLETED: 'success',
+  REJECTED: 'danger',
+};
+
+const selectClassName =
+  'rounded-xl border border-[color:var(--border)] bg-[color:var(--surface)] px-4 py-2.5 text-sm text-[color:var(--text)] outline-none transition focus:border-[color:var(--accent)] focus:ring-2 focus:ring-[rgb(var(--accent-rgb)/0.2)]';
 
 export default function CreditRequestsPage() {
   const [requests, setRequests] = useState<RequestItem[]>([]);
@@ -99,29 +119,18 @@ export default function CreditRequestsPage() {
     }
   };
 
-  const typeColor = (type: string) =>
-    type === 'WITHDRAWAL' ? 'text-orange-300' : 'text-emerald-300';
-
-  const statusColor = (status: string) => {
-    switch (status) {
-      case 'PENDING': return 'text-yellow-300';
-      case 'COMPLETED': return 'text-emerald-300';
-      case 'REJECTED': return 'text-red-300';
-      default: return 'text-white/50';
-    }
-  };
-
   const totalPages = Math.ceil(total / pageSize);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold text-gold">Credit Requests</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">Credit Requests</h1>
         <div className="flex gap-2">
           <select
             value={filterStatus}
             onChange={(e) => { setFilterStatus(e.target.value); setPage(1); }}
-            className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:border-gold focus:outline-none"
+            className={selectClassName}
+            aria-label="Filter by status"
           >
             <option value="ALL">All Status</option>
             <option value="PENDING">Pending</option>
@@ -131,7 +140,8 @@ export default function CreditRequestsPage() {
           <select
             value={filterType}
             onChange={(e) => { setFilterType(e.target.value); setPage(1); }}
-            className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white focus:border-gold focus:outline-none"
+            className={selectClassName}
+            aria-label="Filter by type"
           >
             <option value="ALL">All Types</option>
             <option value="WITHDRAWAL">Withdrawal</option>
@@ -140,10 +150,10 @@ export default function CreditRequestsPage() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-white/10 overflow-auto">
+      <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-white/10 text-white/40 text-xs uppercase tracking-wider">
+            <tr className="border-b border-[color:var(--border)] text-xs uppercase tracking-wider text-[color:var(--text-muted)]">
               <th className="px-4 py-3 text-left">Player</th>
               <th className="px-4 py-3 text-left">Type</th>
               <th className="px-4 py-3 text-right">Credits</th>
@@ -156,13 +166,13 @@ export default function CreditRequestsPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-white/30 text-sm">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--text-muted)]">
                   Loading…
                 </td>
               </tr>
             ) : requests.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-white/30 text-sm">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--text-muted)]">
                   No requests found.
                 </td>
               </tr>
@@ -170,66 +180,67 @@ export default function CreditRequestsPage() {
               requests.map((r) => (
                 <tr
                   key={r.id}
-                  className="border-b border-white/5 hover:bg-white/5 transition-colors"
+                  className="border-b border-[rgb(var(--border-rgb)/0.5)] transition-colors hover:bg-[rgb(var(--accent-rgb)/0.05)]"
                 >
-                  <td className="px-4 py-3 text-white/80">
+                  <td className="px-4 py-3.5 text-[color:var(--text)]">
                     {r.user.username}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={`font-medium ${typeColor(r.type)}`}>
+                  <td className="px-4 py-3.5">
+                    <Badge variant={TYPE_VARIANTS[r.type] ?? 'info'}>
                       {r.type === 'WITHDRAWAL' ? 'Withdraw' : 'Buy Credits'}
-                    </span>
+                    </Badge>
                   </td>
-                  <td className="px-4 py-3 text-right text-white/80 tabular-nums">
+                  <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--text)]">
                     {r.credits.toLocaleString()}
                   </td>
-                  <td className="px-4 py-3 text-right text-white/80 tabular-nums">
+                  <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--text)]">
                     {r.gold.toLocaleString()}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className={`font-semibold ${statusColor(r.status)}`}>
-                      {r.status}
-                    </span>
+                  <td className="px-4 py-3.5">
+                    <Badge variant={STATUS_VARIANTS[r.status] ?? 'info'}>{r.status}</Badge>
                   </td>
-                  <td className="px-4 py-3 text-white/40 text-xs">
+                  <td className="px-4 py-3.5 text-xs text-[color:var(--text-muted)]">
                     {new Date(r.createdAt).toLocaleDateString()}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3.5">
                     {r.status === 'PENDING' ? (
                       <div className="flex gap-2">
-                        <button
+                        <Button
+                          size="sm"
+                          variant="success"
+                          loading={processing.has(r.id)}
                           onClick={() => {
                             const reason = prompt('Reason for completion (optional):');
                             handleProcess(r.id, 'COMPLETED', reason ?? '');
                           }}
-                          className="px-3 py-1.5 text-xs font-semibold bg-emerald/10 border border-emerald/30 text-emerald-300 rounded hover:bg-emerald/20 disabled:opacity-40"
-                          disabled={processing.has(r.id)}
                         >
                           Complete
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={processing.has(r.id)}
                           onClick={() => {
                             const reason = prompt('Reason for rejection:');
                             if (reason) handleProcess(r.id, 'REJECTED', reason);
                           }}
-                          className="px-3 py-1.5 text-xs font-semibold bg-red/10 border border-red/30 text-red-300 rounded hover:bg-red/20 disabled:opacity-40"
-                          disabled={processing.has(r.id)}
                         >
                           Reject
-                        </button>
+                        </Button>
                       </div>
                     ) : (
-                      <span className="text-xs text-white/40">{r.status}</span>
+                      <span className="text-xs text-[color:var(--text-muted)]">{r.status}</span>
                     )}
                     {r.type === 'WITHDRAWAL' && r.status === 'PENDING' && (
                       <div className="mt-2">
-                        <button
+                        <Button
+                          size="sm"
+                          variant="warning"
+                          loading={resetting.has(r.userId)}
                           onClick={() => handleResetCap(r.userId)}
-                          className="px-3 py-1.5 text-xs font-semibold bg-orange/10 border border-orange/30 text-orange-300 rounded hover:bg-orange/20 disabled:opacity-40"
-                          disabled={resetting.has(r.userId)}
                         >
                           {resetting.has(r.userId) ? 'Resetting…' : 'Reset Cooldown'}
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </td>
@@ -238,27 +249,24 @@ export default function CreditRequestsPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
 
       {totalPages > 1 && (
         <div className="flex items-center gap-2 text-sm">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
-          >
+          <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
             Prev
-          </button>
-          <span className="text-white/40">
+          </Button>
+          <span className="text-[color:var(--text-muted)]">
             Page {page} of {totalPages} ({total} total)
           </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          <Button
+            size="sm"
+            variant="secondary"
             disabled={page === totalPages}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
     </div>

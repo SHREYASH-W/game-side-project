@@ -4,6 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { maskEmail } from '@/lib/format';
 
+import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { X } from '@/components/ui/Icons';
+
 interface Player {
   id: string;
   username: string;
@@ -40,23 +46,18 @@ interface PlayerDetails {
   }>;
 }
 
-const STATUS_COLORS: Record<string, string> = {
-  APPROVED: '#10b981',
-  PENDING: '#f59e0b',
-  REJECTED: '#ef4444',
-  SUSPENDED: '#f97316',
-  BANNED: '#dc2626',
+type BadgeVariant = 'success' | 'warning' | 'danger' | 'info';
+
+const STATUS_VARIANTS: Record<string, BadgeVariant> = {
+  APPROVED: 'success',
+  PENDING: 'warning',
+  REJECTED: 'danger',
+  SUSPENDED: 'danger',
+  BANNED: 'danger',
 };
 
 function StatusBadge({ status }: { status: string }) {
-  return (
-    <span
-      className="rounded-full px-2 py-0.5 text-xs font-semibold"
-      style={{ background: `${STATUS_COLORS[status] ?? '#888'}22`, color: STATUS_COLORS[status] ?? '#888' }}
-    >
-      {status}
-    </span>
-  );
+  return <Badge variant={STATUS_VARIANTS[status] ?? 'info'}>{status}</Badge>;
 }
 
 export default function PlayersPage() {
@@ -159,60 +160,44 @@ export default function PlayersPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-3xl font-bold tracking-widest" style={{ color: '#c9a84c' }}>
-        PLAYERS
-      </h1>
+      <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">PLAYERS</h1>
 
       {toast && (
-        <div
-          className="rounded-lg px-4 py-3 text-sm font-medium"
-          style={{ background: '#10b98122', color: '#10b981' }}
-        >
+        <div className="rounded-xl bg-[rgb(var(--success-rgb)/0.12)] px-4 py-3 text-sm font-medium text-[color:var(--success)]">
           {toast}
         </div>
       )}
 
       {/* Search + bulk actions */}
-      <div className="flex flex-wrap items-center gap-3">
-        <input
+      <div className="flex flex-wrap items-end gap-3">
+        <Input
+          label="Search"
+          name="admin-player-search"
           type="text"
           placeholder="Search username or email…"
           onChange={(e) => onSearchChange(e.target.value)}
-          className="rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-white/40"
-          style={{ minWidth: 220 }}
+          className="w-72"
         />
         {selected.size > 0 && (
           <div className="flex gap-2">
-            <button
-              onClick={() => bulkAction('approve')}
-              className="rounded px-3 py-1.5 text-xs font-semibold"
-              style={{ background: '#10b981', color: '#fff' }}
-            >
+            <Button size="sm" variant="success" onClick={() => bulkAction('approve')}>
               Approve ({selected.size})
-            </button>
-            <button
-              onClick={() => bulkAction('suspend')}
-              className="rounded px-3 py-1.5 text-xs font-semibold"
-              style={{ background: '#f97316', color: '#fff' }}
-            >
+            </Button>
+            <Button size="sm" variant="warning" onClick={() => bulkAction('suspend')}>
               Suspend ({selected.size})
-            </button>
-            <button
-              onClick={() => bulkAction('ban')}
-              className="rounded px-3 py-1.5 text-xs font-semibold"
-              style={{ background: '#dc2626', color: '#fff' }}
-            >
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => bulkAction('ban')}>
               Ban ({selected.size})
-            </button>
+            </Button>
           </div>
         )}
       </div>
 
       {/* Table */}
-      <div className="rounded-xl border border-white/10 overflow-auto">
+      <Card className="overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-white/10 text-white/40 text-xs uppercase tracking-wider">
+            <tr className="border-b border-[color:var(--border)] text-xs uppercase tracking-wider text-[color:var(--text-muted)]">
               <th className="px-4 py-3 text-left">
                 <input
                   type="checkbox"
@@ -237,20 +222,23 @@ export default function PlayersPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-white/30 text-sm">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--text-muted)]">
                   Loading…
                 </td>
               </tr>
             ) : players.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-white/30 text-sm">
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--text-muted)]">
                   No players found.
                 </td>
               </tr>
             ) : (
               players.map((p) => (
-                <tr key={p.id} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                  <td className="px-4 py-3">
+                <tr
+                  key={p.id}
+                  className="border-b border-[rgb(var(--border-rgb)/0.5)] transition-colors hover:bg-[rgb(var(--accent-rgb)/0.05)]"
+                >
+                  <td className="px-4 py-3.5">
                     <input
                       type="checkbox"
                       checked={selected.has(p.id)}
@@ -262,49 +250,46 @@ export default function PlayersPage() {
                       }}
                     />
                   </td>
-                  <td className="px-4 py-3 font-medium text-white">{p.username}</td>
-                  <td className="px-4 py-3 text-white/60">{maskEmail(p.email)}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3.5 font-medium text-[color:var(--text)]">{p.username}</td>
+                  <td className="px-4 py-3.5 text-[color:var(--text-muted)]">{maskEmail(p.email)}</td>
+                  <td className="px-4 py-3.5">
                     <StatusBadge status={p.status} />
                   </td>
-                  <td className="px-4 py-3 text-right text-white/80">{p.balance.toLocaleString('en-US')}</td>
-                  <td className="px-4 py-3 text-right text-white/60">{p.totalWagered.toLocaleString('en-US')}</td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => openDrawer(p.id)}
-                      className="text-xs underline"
-                      style={{ color: '#c9a84c' }}
-                    >
+                  <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--text)]">
+                    {p.balance.toLocaleString('en-US')}
+                  </td>
+                  <td className="px-4 py-3.5 text-right tabular-nums text-[color:var(--text-muted)]">
+                    {p.totalWagered.toLocaleString('en-US')}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <Button size="sm" variant="ghost" onClick={() => openDrawer(p.id)}>
                       View
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
-      </div>
+      </Card>
 
       {/* Pagination */}
       {totalPages > 1 && (
         <div className="flex items-center gap-2 text-sm">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
-          >
+          <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
             Prev
-          </button>
-          <span className="text-white/40">
+          </Button>
+          <span className="text-[color:var(--text-muted)]">
             Page {page} of {totalPages} ({total} total)
           </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          <Button
+            size="sm"
+            variant="secondary"
             disabled={page === totalPages}
-            className="rounded px-3 py-1 border border-white/20 text-white/60 disabled:opacity-30"
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           >
             Next
-          </button>
+          </Button>
         </div>
       )}
 
@@ -312,105 +297,107 @@ export default function PlayersPage() {
       {drawer && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDrawer(null)} />
-          <div
-            className="relative w-full max-w-lg overflow-auto p-6 shadow-2xl"
-            style={{ background: '#0f0f1a', borderLeft: '1px solid rgba(201,168,76,0.2)' }}
-          >
+          <div className="relative w-full max-w-lg overflow-auto border-l border-[color:var(--border)] bg-[color:var(--surface)] p-6 shadow-2xl">
             <button
               onClick={() => setDrawer(null)}
-              className="absolute top-4 right-4 text-white/40 hover:text-white"
+              className="absolute right-4 top-4 text-[color:var(--text-muted)] transition-colors hover:text-[color:var(--text)]"
+              aria-label="Close player details"
             >
-              ✕
+              <X size={18} />
             </button>
-            <h2 className="text-xl font-bold mb-1" style={{ color: '#c9a84c' }}>
-              {drawer.user.username}
-            </h2>
-            <p className="text-sm text-white/40 mb-4">{maskEmail(drawer.user.email)}</p>
+            <h2 className="mb-1 text-xl font-bold text-[color:var(--accent)]">{drawer.user.username}</h2>
+            <p className="mb-4 text-sm text-[color:var(--text-muted)]">{maskEmail(drawer.user.email)}</p>
 
-            <div className="grid grid-cols-2 gap-3 mb-6">
-              <div className="rounded-lg bg-white/5 px-3 py-2">
-                <div className="text-xs text-white/40">Status</div>
+            <div className="mb-6 grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-2">
+                <div className="text-xs text-[color:var(--text-muted)]">Status</div>
                 <StatusBadge status={drawer.user.status} />
               </div>
-              <div className="rounded-lg bg-white/5 px-3 py-2">
-                <div className="text-xs text-white/40">Balance</div>
-                <div className="font-bold text-white">{drawer.user.balance.toLocaleString('en-US')}</div>
+              <div className="rounded-xl bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-2">
+                <div className="text-xs text-[color:var(--text-muted)]">Balance</div>
+                <div className="font-bold tabular-nums text-[color:var(--text)]">
+                  {drawer.user.balance.toLocaleString('en-US')}
+                </div>
               </div>
-              <div className="rounded-lg bg-white/5 px-3 py-2">
-                <div className="text-xs text-white/40">Total Wagered</div>
-                <div className="font-bold text-white">{drawer.user.totalWagered.toLocaleString('en-US')}</div>
+              <div className="rounded-xl bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-2">
+                <div className="text-xs text-[color:var(--text-muted)]">Total Wagered</div>
+                <div className="font-bold tabular-nums text-[color:var(--text)]">
+                  {drawer.user.totalWagered.toLocaleString('en-US')}
+                </div>
               </div>
-              <div className="rounded-lg bg-white/5 px-3 py-2">
-                <div className="text-xs text-white/40">Total Won</div>
-                <div className="font-bold text-white">{drawer.user.totalWon.toLocaleString('en-US')}</div>
+              <div className="rounded-xl bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-2">
+                <div className="text-xs text-[color:var(--text-muted)]">Total Won</div>
+                <div className="font-bold tabular-nums text-[color:var(--text)]">
+                  {drawer.user.totalWon.toLocaleString('en-US')}
+                </div>
               </div>
             </div>
 
             {/* Allocate / Deduct */}
-            <div className="rounded-lg border border-white/10 p-4 mb-6 space-y-3">
-              <h3 className="text-sm font-semibold text-white/70">Adjust Credits</h3>
-              <div className="flex gap-2">
-                <input
+            <Card className="mb-6 space-y-3 p-4">
+              <h3 className="text-sm font-semibold text-[color:var(--text)]">Adjust Credits</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label="Amount (+/-)"
+                  name="alloc-amount"
                   type="number"
                   placeholder="Amount (+/-)"
                   value={allocForm.amount}
                   onChange={(e) => setAllocForm((f) => ({ ...f, amount: e.target.value }))}
-                  className="flex-1 rounded border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:outline-none"
                 />
-                <input
+                <Input
+                  label="Reason"
+                  name="alloc-reason"
                   type="text"
                   placeholder="Reason"
                   value={allocForm.reason}
                   onChange={(e) => setAllocForm((f) => ({ ...f, reason: e.target.value }))}
-                  className="flex-1 rounded border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white placeholder-white/30 focus:outline-none"
                 />
-                <button
-                  onClick={handleAllocate}
-                  className="rounded px-3 py-1.5 text-xs font-semibold"
-                  style={{ background: '#c9a84c', color: '#000' }}
-                >
-                  Apply
-                </button>
               </div>
-            </div>
+              <Button size="sm" onClick={handleAllocate}>
+                Apply
+              </Button>
+            </Card>
 
             {/* Recent transactions */}
-            <h3 className="text-sm font-semibold text-white/60 mb-2">Recent Transactions</h3>
+            <h3 className="mb-2 text-sm font-semibold text-[color:var(--text-muted)]">Recent Transactions</h3>
             {drawer.transactions.length === 0 ? (
-              <p className="text-xs text-white/30 mb-4">No transactions.</p>
+              <p className="mb-4 text-xs text-[color:var(--text-muted)]">No transactions.</p>
             ) : (
-              <ul className="space-y-1 mb-6">
+              <ul className="mb-6 space-y-1">
                 {drawer.transactions.map((t) => (
                   <li
                     key={t.id}
-                    className="flex justify-between text-xs rounded px-3 py-1.5 bg-white/5"
+                    className="flex justify-between gap-3 rounded-lg bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-1.5 text-xs"
                   >
-                    <span className="text-white/60">{t.type}</span>
-                    <span
-                      className={t.amount >= 0 ? 'text-emerald-400' : 'text-red-400'}
-                    >
+                    <span className="text-[color:var(--text-muted)]">{t.type}</span>
+                    <span className={t.amount >= 0 ? 'text-[color:var(--success)]' : 'text-[color:var(--danger)]'}>
                       {t.amount >= 0 ? '+' : ''}{t.amount}
                     </span>
-                    <span className="text-white/30">{new Date(t.createdAt).toLocaleDateString()}</span>
+                    <span className="text-[color:var(--text-muted)]">
+                      {new Date(t.createdAt).toLocaleDateString()}
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
 
             {/* Recent sessions */}
-            <h3 className="text-sm font-semibold text-white/60 mb-2">Recent Sessions</h3>
+            <h3 className="mb-2 text-sm font-semibold text-[color:var(--text-muted)]">Recent Sessions</h3>
             {drawer.sessions.length === 0 ? (
-              <p className="text-xs text-white/30">No sessions.</p>
+              <p className="text-xs text-[color:var(--text-muted)]">No sessions.</p>
             ) : (
               <ul className="space-y-1">
                 {drawer.sessions.map((s) => (
                   <li
                     key={s.id}
-                    className="flex justify-between text-xs rounded px-3 py-1.5 bg-white/5"
+                    className="flex justify-between gap-3 rounded-lg bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-1.5 text-xs"
                   >
-                    <span className="font-medium text-white/80">{s.gameSlug}</span>
-                    <span className="text-white/60">{s.outcome ?? '—'}</span>
-                    <span className="text-white/30">{new Date(s.startedAt).toLocaleDateString()}</span>
+                    <span className="font-medium text-[color:var(--text)]">{s.gameSlug}</span>
+                    <span className="text-[color:var(--text-muted)]">{s.outcome ?? '—'}</span>
+                    <span className="text-[color:var(--text-muted)]">
+                      {new Date(s.startedAt).toLocaleDateString()}
+                    </span>
                   </li>
                 ))}
               </ul>

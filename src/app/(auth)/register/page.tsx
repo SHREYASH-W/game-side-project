@@ -99,7 +99,7 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold tracking-[0.25em] text-gold-light">
             PARLAMENTUM CASINO
           </h1>
-          <p className="mt-2 text-xs uppercase tracking-widest text-neutral-500">
+          <p className="mt-2 text-xs uppercase tracking-widest text-[color:var(--text-muted)]">
             Request membership
           </p>
         </div>
@@ -160,7 +160,7 @@ export default function RegisterPage() {
               </Button>
             </form>
 
-            <p className="text-center text-xs text-neutral-500">
+            <p className="text-center text-xs text-[color:var(--text-muted)]">
               Already a member?{' '}
               <Link href="/login" className="text-gold-light hover:underline">
                 Sign in

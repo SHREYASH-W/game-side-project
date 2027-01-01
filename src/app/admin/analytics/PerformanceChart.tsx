@@ -37,16 +37,16 @@ export function PerformanceChart({ data }: Props) {
   return (
     <ResponsiveContainer width="100%" height={300}>
       <BarChart data={chartData} margin={{ top: 4, right: 8, left: 8, bottom: 4 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis
           dataKey="label"
-          tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }}
+          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
           interval={4}
           axisLine={false}
           tickLine={false}
         />
         <YAxis
-          tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 11 }}
+          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
           axisLine={false}
           tickLine={false}
           width={60}
@@ -56,16 +56,17 @@ export function PerformanceChart({ data }: Props) {
         />
         <Tooltip
           contentStyle={{
-            background: '#1a1a2e',
-            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
             borderRadius: 8,
-            color: '#fff',
+            color: 'var(--text)',
           }}
-          itemStyle={{ color: '#fff' }}
+          itemStyle={{ color: 'var(--text)' }}
+          labelStyle={{ color: 'var(--accent)' }}
         />
-        <Legend wrapperStyle={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }} />
-        <Bar dataKey="Wagered" fill="#c9a84c" radius={[3, 3, 0, 0]} maxBarSize={16} />
-        <Bar dataKey="Paid Out" fill="#10b981" radius={[3, 3, 0, 0]} maxBarSize={16} />
+        <Legend wrapperStyle={{ color: 'var(--text-muted)', fontSize: 12 }} />
+        <Bar dataKey="Wagered" fill="var(--accent)" radius={[3, 3, 0, 0]} maxBarSize={16} />
+        <Bar dataKey="Paid Out" fill="var(--accent-secondary)" radius={[3, 3, 0, 0]} maxBarSize={16} />
       </BarChart>
     </ResponsiveContainer>
   );

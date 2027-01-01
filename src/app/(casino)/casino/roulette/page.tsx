@@ -57,7 +57,7 @@ const colorDotClass = (color: string) =>
   color === 'red'
     ? 'bg-[#c22a32]'
     : color === 'black'
-      ? 'bg-[#1a1a22] border border-white/25'
+      ? 'bg-[#1a1a22] border border-[color:var(--border)]'
       : 'bg-[#128a45]';
 
 function SvgIcon({ children, size = 14 }: { children: React.ReactNode; size?: number }) {

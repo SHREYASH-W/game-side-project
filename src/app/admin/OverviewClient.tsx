@@ -12,6 +12,20 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Stat } from '@/components/ui/Stat';
+import {
+  Coins,
+  Dices,
+  Gift,
+  TrendingDown,
+  TrendingUp,
+  UserCheck,
+  Users,
+  Zap,
+} from '@/components/ui/Icons';
+
 interface Stats {
   totalUsers: number;
   approvedPlayers: number;
@@ -42,17 +56,6 @@ interface Props {
   pendingUsers: PendingUser[];
 }
 
-function StatCard({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-      <div className="text-xs text-white/40 uppercase tracking-wider mb-1">{label}</div>
-      <div className="text-2xl font-bold" style={{ color: '#c9a84c' }}>
-        {typeof value === 'number' ? value.toLocaleString('en-US') : value}
-      </div>
-    </div>
-  );
-}
-
 export function OverviewClient({ stats, chartData, pendingUsers }: Props) {
   const [pendingList, setPendingList] = useState(pendingUsers);
   const [actionMsg, setActionMsg] = useState('');
@@ -72,102 +75,96 @@ export function OverviewClient({ stats, chartData, pendingUsers }: Props) {
     setTimeout(() => setActionMsg(''), 3000);
   }
 
+  const netMovementLabel =
+    stats.netMovement >= 0
+      ? `+${stats.netMovement.toLocaleString('en-US')}`
+      : stats.netMovement.toLocaleString('en-US');
+
   return (
     <div className="space-y-8">
-      <h1 className="text-3xl font-bold tracking-widest" style={{ color: '#c9a84c' }}>
-        OVERVIEW
-      </h1>
+      <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">OVERVIEW</h1>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-        <StatCard label="Total Users" value={stats.totalUsers} />
-        <StatCard label="Approved Players" value={stats.approvedPlayers} />
-        <StatCard label="Pending Registrations" value={stats.pendingRegistrations} />
-        <StatCard label="Active (24h)" value={stats.activePlayers} />
-        <StatCard label="Credits Allocated" value={stats.creditsAllocated} />
-        <StatCard label="Credits in Circulation" value={stats.creditsInCirculation} />
-        <StatCard label="Credits Wagered" value={stats.creditsWagered} />
-        <StatCard label="Credits Paid Out" value={stats.creditsPaidOut} />
-        <StatCard
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        <Stat icon={<Users size={18} />} label="Total Users" value={stats.totalUsers.toLocaleString('en-US')} />
+        <Stat icon={<UserCheck size={18} />} label="Approved Players" value={stats.approvedPlayers.toLocaleString('en-US')} />
+        <Stat icon={<Zap size={18} />} label="Pending Registrations" value={stats.pendingRegistrations.toLocaleString('en-US')} />
+        <Stat icon={<Dices size={18} />} label="Active (24h)" value={stats.activePlayers.toLocaleString('en-US')} />
+        <Stat icon={<Gift size={18} />} label="Credits Allocated" value={stats.creditsAllocated.toLocaleString('en-US')} />
+        <Stat icon={<Coins size={18} />} label="Credits in Circulation" value={stats.creditsInCirculation.toLocaleString('en-US')} />
+        <Stat icon={<TrendingUp size={18} />} label="Credits Wagered" value={stats.creditsWagered.toLocaleString('en-US')} />
+        <Stat icon={<TrendingDown size={18} />} label="Credits Paid Out" value={stats.creditsPaidOut.toLocaleString('en-US')} />
+        <Stat
+          icon={stats.netMovement >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
           label="Net Movement"
-          value={stats.netMovement >= 0 ? `+${stats.netMovement.toLocaleString('en-US')}` : stats.netMovement.toLocaleString('en-US')}
+          value={netMovementLabel}
         />
       </div>
 
       {/* Chart */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
-        <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
+      <Card className="p-6">
+        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
           Bets Per Day (Last 30 Days)
         </h2>
         {chartData.length === 0 ? (
-          <p className="text-white/40 text-sm">No betting activity in the last 30 days.</p>
+          <p className="text-sm text-[color:var(--text-muted)]">No betting activity in the last 30 days.</p>
         ) : (
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={chartData} margin={{ top: 0, right: 0, left: 0, bottom: 0 }}>
               <XAxis
                 dataKey="day"
-                tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }}
+                tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
                 tickFormatter={(v: string) => v.slice(5)}
               />
-              <YAxis tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 10 }} />
+              <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 10 }} />
               <Tooltip
-                contentStyle={{ background: '#1a1a2e', border: '1px solid rgba(201,168,76,0.3)' }}
-                labelStyle={{ color: '#c9a84c' }}
-                itemStyle={{ color: '#fff' }}
+                contentStyle={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
+                labelStyle={{ color: 'var(--accent)' }}
+                itemStyle={{ color: 'var(--text)' }}
               />
-              <Bar dataKey="bets" fill="#c9a84c" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="bets" fill="var(--accent)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         )}
-      </div>
+      </Card>
 
       {/* Pending registrations */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
-        <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
+      <Card className="p-6">
+        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
           Pending Registrations
         </h2>
         {actionMsg && (
-          <div className="mb-3 text-sm font-medium" style={{ color: '#10b981' }}>
-            {actionMsg}
-          </div>
+          <div className="mb-3 text-sm font-medium text-[color:var(--success)]">{actionMsg}</div>
         )}
         {pendingList.length === 0 ? (
-          <p className="text-white/40 text-sm">No pending registrations.</p>
+          <p className="text-sm text-[color:var(--text-muted)]">No pending registrations.</p>
         ) : (
           <ul className="space-y-2">
             {pendingList.map((u) => (
               <li
                 key={u.id}
-                className="flex items-center justify-between gap-4 rounded-lg bg-white/5 px-4 py-3"
+                className="flex items-center justify-between gap-4 rounded-xl bg-[rgb(var(--bg-rgb)/0.4)] px-4 py-3"
               >
                 <div>
-                  <span className="font-medium text-white">{u.username}</span>
-                  <span className="ml-2 text-sm text-white/40">{maskEmail(u.email)}</span>
-                  <span className="ml-2 text-xs text-white/30">
+                  <span className="font-medium text-[color:var(--text)]">{u.username}</span>
+                  <span className="ml-2 text-sm text-[color:var(--text-muted)]">{maskEmail(u.email)}</span>
+                  <span className="ml-2 text-xs text-[color:var(--text-muted)]">
                     {new Date(u.createdAt).toLocaleDateString()}
                   </span>
                 </div>
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => handleStatus(u.id, 'approve')}
-                    className="rounded px-3 py-1 text-xs font-semibold transition-colors hover:opacity-90"
-                    style={{ background: '#10b981', color: '#fff' }}
-                  >
+                  <Button size="sm" variant="success" onClick={() => handleStatus(u.id, 'approve')}>
                     Approve
-                  </button>
-                  <button
-                    onClick={() => handleStatus(u.id, 'reject')}
-                    className="rounded px-3 py-1 text-xs font-semibold transition-colors hover:opacity-90"
-                    style={{ background: '#ef4444', color: '#fff' }}
-                  >
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={() => handleStatus(u.id, 'reject')}>
                     Reject
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

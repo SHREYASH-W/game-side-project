@@ -6,9 +6,9 @@ type AlertProps = {
 };
 
 const TONES: Record<NonNullable<AlertProps['tone']>, string> = {
-  error: 'border-red-500/40 bg-red-500/10 text-red-200',
-  success: 'border-emerald/40 bg-emerald/10 text-emerald-200',
-  info: 'border-gold/30 bg-gold/10 text-gold-light',
+  error: 'border-[rgb(var(--danger-rgb)/0.4)] bg-[rgb(var(--danger-rgb)/0.1)] text-[color:var(--danger)]',
+  success: 'border-[rgb(var(--success-rgb)/0.4)] bg-[rgb(var(--success-rgb)/0.1)] text-[color:var(--success)]',
+  info: 'border-[rgb(var(--accent-rgb)/0.3)] bg-[rgb(var(--accent-rgb)/0.1)] text-[color:var(--accent)]',
 };
 
 export function Alert({ tone = 'info', children }: AlertProps) {

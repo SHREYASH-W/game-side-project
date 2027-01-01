@@ -57,7 +57,7 @@ function LoginForm() {
           <h1 className="text-2xl font-bold tracking-[0.25em] text-gold-light">
             PARLAMENTUM CASINO
           </h1>
-          <p className="mt-2 text-xs uppercase tracking-widest text-neutral-500">
+          <p className="mt-2 text-xs uppercase tracking-widest text-[color:var(--text-muted)]">
             Members entrance
           </p>
         </div>
@@ -87,7 +87,7 @@ function LoginForm() {
           </Button>
         </form>
 
-        <p className="text-center text-xs text-neutral-500">
+        <p className="text-center text-xs text-[color:var(--text-muted)]">
           No account yet?{' '}
           <Link href="/register" className="text-gold-light hover:underline">
             Request access

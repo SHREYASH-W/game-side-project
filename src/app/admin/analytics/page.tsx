@@ -9,69 +9,50 @@ import { parseGameCustomConfig } from '@/lib/games/config';
 import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { prisma } from '@/lib/prisma';
 import { readSessionRake, RiskEngine } from '@/lib/risk';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { Stat } from '@/components/ui/Stat';
+import {
+  BarChart3,
+  Coins,
+  DollarSign,
+  TrendingDown,
+  TrendingUp,
+} from '@/components/ui/Icons';
 import { PerformanceChart } from './PerformanceChart';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function MetricCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/5 p-5">
-      <div className="text-xs text-white/40 uppercase tracking-wider mb-1">{label}</div>
-      <div className="text-2xl font-bold" style={{ color: '#c9a84c' }}>
-        {value}
-      </div>
-      {sub && <div className="text-xs text-white/30 mt-1">{sub}</div>}
-    </div>
-  );
-}
+type BadgeVariant = 'success' | 'warning' | 'danger';
 
-function rtpColor(rtp: number): string {
-  if (rtp >= 0.95) return '#10b981';
-  if (rtp >= 0.9) return '#f59e0b';
-  return '#ef4444';
+function rtpVariant(rtp: number): BadgeVariant {
+  if (rtp >= 0.95) return 'success';
+  if (rtp >= 0.9) return 'warning';
+  return 'danger';
 }
 
 function RtpBadge({ rtp, label }: { rtp: number; label: string }) {
-  return (
-    <span
-      className="inline-block rounded px-1.5 py-0.5 text-xs font-semibold"
-      style={{ background: `${rtpColor(rtp)}22`, color: rtpColor(rtp) }}
-    >
-      {label}
-    </span>
-  );
+  return <Badge variant={rtpVariant(rtp)}>{label}</Badge>;
 }
 
 function DeltaBadge({ delta }: { delta: number }) {
   const positive = delta >= 0;
   return (
-    <span
-      className="inline-block rounded px-1.5 py-0.5 text-xs font-semibold ml-1"
-      style={{
-        background: positive ? '#10b98122' : '#ef444422',
-        color: positive ? '#10b981' : '#ef4444',
-      }}
-    >
+    <Badge variant={positive ? 'success' : 'danger'} className="ml-1">
       {positive ? '+' : ''}
       {(delta * 100).toFixed(2)}pp
-    </span>
+    </Badge>
   );
 }
 
 function configRtpBadge(rtp: number) {
   const ok = rtp >= 0.8 && rtp < 1.0;
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold"
-      style={{
-        background: ok ? '#10b98122' : '#ef444422',
-        color: ok ? '#10b981' : '#ef4444',
-      }}
-    >
+    <Badge variant={ok ? 'success' : 'danger'}>
       {ok ? '✓' : '⚠'} {(rtp * 100).toFixed(2)}%
-    </span>
+    </Badge>
   );
 }
 
@@ -287,69 +268,64 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-10">
-      <h1 className="text-3xl font-bold tracking-widest" style={{ color: '#c9a84c' }}>
-        ANALYTICS
-      </h1>
+      <h1 className="text-3xl font-bold tracking-widest text-[color:var(--accent)]">ANALYTICS</h1>
 
       {/* Reserve warning */}
       {exposure.reserveWarning && (
-        <div
-          className="rounded-xl border p-4 text-sm font-semibold"
-          style={{ borderColor: '#b45309', background: 'rgba(180,83,9,0.15)', color: '#fbbf24' }}
-        >
+        <div className="rounded-xl border border-[rgb(var(--warning-rgb)/0.5)] bg-[rgb(var(--warning-rgb)/0.12)] p-4 text-sm font-semibold text-[color:var(--warning)]">
           ⚠ Reserve warning: bankroll ({fmt(exposure.totalBankroll)}) is below the configured
           reserve threshold ({fmt(exposure.reserveThreshold)}).
         </div>
       )}
 
       {/* Overview cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <MetricCard label="Total Wagered" value={fmt(overview.totalWagered)} />
-        <MetricCard label="Total Paid Out" value={fmt(overview.totalPaidOut)} />
-        <MetricCard
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Stat icon={<Coins size={18} />} label="Total Wagered" value={fmt(overview.totalWagered)} />
+        <Stat icon={<TrendingDown size={18} />} label="Total Paid Out" value={fmt(overview.totalPaidOut)} />
+        <Stat
+          icon={<DollarSign size={18} />}
           label="House Revenue"
           value={fmt(overview.houseRevenue)}
-          sub={
-            overview.pokerRake > 0
-              ? `incl. poker rake ${fmt(overview.pokerRake)}${
-                  overview.totalWagered > 0
-                    ? ` · ${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`
-                    : ''
-                }`
-              : overview.totalWagered > 0
-                ? `${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`
-                : undefined
+          delta={
+            overview.totalWagered > 0
+              ? {
+                  value: `${((overview.houseRevenue / overview.totalWagered) * 100).toFixed(2)}% of wagered`,
+                  positive: overview.houseRevenue >= 0,
+                }
+              : undefined
           }
         />
-        <MetricCard
+        <Stat
+          icon={overview.netProfit >= 0 ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
           label="Net Profit"
-          value={
-            overview.netProfit >= 0
-              ? `+${fmt(overview.netProfit)}`
-              : fmt(overview.netProfit)
+          value={overview.netProfit >= 0 ? `+${fmt(overview.netProfit)}` : fmt(overview.netProfit)}
+          delta={
+            overview.pokerRake > 0
+              ? { value: `incl. poker rake ${fmt(overview.pokerRake)}`, positive: true }
+              : undefined
           }
         />
       </div>
 
       {/* Per-game RTP table */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
-        <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
+      <Card className="p-6">
+        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
           Per-Game RTP
         </h2>
         {rtpTable.length === 0 ? (
-          <p className="text-white/40 text-sm">No game configs found.</p>
+          <p className="text-sm text-[color:var(--text-muted)]">No game configs found.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-xs text-white/40 uppercase">
-                  <th className="text-left pb-2 pr-4">Game</th>
-                  <th className="text-right pb-2 pr-4">Theoretical RTP</th>
-                  <th className="text-right pb-2 pr-4">Actual RTP</th>
-                  <th className="text-right pb-2 pr-4">Rounds</th>
-                  <th className="text-right pb-2 pr-4">House Edge</th>
-                  <th className="text-right pb-2 pr-4">Largest Win</th>
-                  <th className="text-right pb-2">Largest Loss</th>
+                <tr className="border-b border-[color:var(--border)] text-xs uppercase text-[color:var(--text-muted)]">
+                  <th className="pb-2 pr-4 text-left">Game</th>
+                  <th className="pb-2 pr-4 text-right">Theoretical RTP</th>
+                  <th className="pb-2 pr-4 text-right">Actual RTP</th>
+                  <th className="pb-2 pr-4 text-right">Rounds</th>
+                  <th className="pb-2 pr-4 text-right">House Edge</th>
+                  <th className="pb-2 pr-4 text-right">Largest Win</th>
+                  <th className="pb-2 text-right">Largest Loss</th>
                 </tr>
               </thead>
               <tbody>
@@ -359,14 +335,14 @@ export default async function AnalyticsPage() {
                   const delta = actualPct !== null ? actualPct - theorPct : null;
 
                   return (
-                    <tr key={row.gameSlug} className="border-b border-white/5 align-middle">
-                      <td className="py-2 pr-4 font-medium text-white capitalize">
+                    <tr key={row.gameSlug} className="border-b border-[rgb(var(--border-rgb)/0.5)] align-middle">
+                      <td className="py-2.5 pr-4 font-medium capitalize text-[color:var(--text)]">
                         {row.gameSlug}
                       </td>
-                      <td className="py-2 pr-4 text-right">
+                      <td className="py-2.5 pr-4 text-right">
                         <RtpBadge rtp={theorPct} label={`${(theorPct * 100).toFixed(2)}%`} />
                       </td>
-                      <td className="py-2 pr-4 text-right">
+                      <td className="py-2.5 pr-4 text-right">
                         {actualPct !== null ? (
                           <>
                             <RtpBadge
@@ -376,19 +352,19 @@ export default async function AnalyticsPage() {
                             {delta !== null && <DeltaBadge delta={delta} />}
                           </>
                         ) : (
-                          <span className="text-white/30">—</span>
+                          <span className="text-[color:var(--text-muted)]">—</span>
                         )}
                       </td>
-                      <td className="py-2 pr-4 text-right text-white/60">
+                      <td className="py-2.5 pr-4 text-right tabular-nums text-[color:var(--text-muted)]">
                         {row.rounds.toLocaleString('en-US')}
                       </td>
-                      <td className="py-2 pr-4 text-right" style={{ color: '#10b981' }}>
+                      <td className="py-2.5 pr-4 text-right tabular-nums text-[color:var(--success)]">
                         {(row.houseEdge * 100).toFixed(2)}%
                       </td>
-                      <td className="py-2 pr-4 text-right text-white/60">
+                      <td className="py-2.5 pr-4 text-right tabular-nums text-[color:var(--text-muted)]">
                         {fmt(row.largestWin)}
                       </td>
-                      <td className="py-2 text-right text-white/60">
+                      <td className="py-2.5 text-right tabular-nums text-[color:var(--text-muted)]">
                         {fmt(row.largestLoss)}
                       </td>
                     </tr>
@@ -398,49 +374,46 @@ export default async function AnalyticsPage() {
             </table>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Daily performance chart */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
-        <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
-          Daily Performance — Last 30 Days
+      <Card className="p-6">
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
+          <BarChart3 size={14} /> Daily Performance — Last 30 Days
         </h2>
         <PerformanceChart data={dailyData} />
-      </div>
+      </Card>
 
       {/* Exposure panel */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {/* Bankroll card */}
-        <div className="rounded-xl border border-white/10 bg-white/5 p-5 flex flex-col gap-2">
-          <div className="text-xs text-white/40 uppercase tracking-wider">Total Bankroll</div>
-          <div className="text-2xl font-bold" style={{ color: '#c9a84c' }}>
-            {fmt(exposure.totalBankroll)}
-          </div>
-          <div className="text-xs text-white/30">
+        <div className="space-y-3">
+          <Stat icon={<Coins size={18} />} label="Total Bankroll" value={fmt(exposure.totalBankroll)} />
+          <p className="px-1 text-xs text-[color:var(--text-muted)]">
             Reserve threshold: {fmt(exposure.reserveThreshold)}
-          </div>
+          </p>
         </div>
 
         {/* Open exposure table */}
-        <div className="md:col-span-2 rounded-xl border border-white/10 bg-white/5 p-6">
-          <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
+        <Card className="p-6 md:col-span-2">
+          <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
             Open Payout Exposure by Game
           </h2>
           {exposure.perGame.length === 0 ? (
-            <p className="text-white/40 text-sm">No enabled games.</p>
+            <p className="text-sm text-[color:var(--text-muted)]">No enabled games.</p>
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-xs text-white/40 uppercase">
-                  <th className="text-left pb-2">Game</th>
-                  <th className="text-right pb-2">Open Exposure</th>
+                <tr className="border-b border-[color:var(--border)] text-xs uppercase text-[color:var(--text-muted)]">
+                  <th className="pb-2 text-left">Game</th>
+                  <th className="pb-2 text-right">Open Exposure</th>
                 </tr>
               </thead>
               <tbody>
                 {exposure.perGame.map((g) => (
-                  <tr key={g.gameSlug} className="border-b border-white/5">
-                    <td className="py-2 font-medium text-white capitalize">{g.gameSlug}</td>
-                    <td className="py-2 text-right text-white/60">
+                  <tr key={g.gameSlug} className="border-b border-[rgb(var(--border-rgb)/0.5)]">
+                    <td className="py-2.5 font-medium capitalize text-[color:var(--text)]">{g.gameSlug}</td>
+                    <td className="py-2.5 text-right tabular-nums text-[color:var(--text-muted)]">
                       {fmt(g.openExposure)}
                     </td>
                   </tr>
@@ -448,29 +421,29 @@ export default async function AnalyticsPage() {
               </tbody>
             </table>
           )}
-        </div>
+        </Card>
       </div>
 
       {/* Config validator strip */}
-      <div className="rounded-xl border border-white/10 bg-white/5 p-6">
-        <h2 className="text-sm font-semibold text-white/60 uppercase tracking-wider mb-4">
+      <Card className="p-6">
+        <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-[color:var(--text-muted)]">
           Config Validator — Theoretical RTP
         </h2>
         <div className="flex flex-wrap gap-3">
           {configValidator.map((item) => (
             <div
               key={item.gameSlug}
-              className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+              className="flex items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.4)] px-3 py-2"
             >
-              <span className="text-sm font-medium text-white capitalize">{item.name}</span>
+              <span className="text-sm font-medium capitalize text-[color:var(--text)]">{item.name}</span>
               {configRtpBadge(item.rtp)}
             </div>
           ))}
         </div>
-        <p className="text-xs text-white/30 mt-3">
+        <p className="mt-3 text-xs text-[color:var(--text-muted)]">
           ✓ green = RTP 80–99% (healthy range). ⚠ amber/red = outside range (review config).
         </p>
-      </div>
+      </Card>
     </div>
   );
 }

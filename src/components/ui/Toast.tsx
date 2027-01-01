@@ -50,28 +50,28 @@ const ICONS: Record<ToastType, string> = {
 
 const COLORS: Record<ToastType, { border: string; bg: string; icon: string; title: string }> = {
   success: {
-    border: 'border-emerald/40',
-    bg: 'bg-emerald/10',
-    icon: 'bg-emerald/20 text-emerald',
-    title: 'text-emerald',
+    border: 'border-success/40',
+    bg: 'bg-success/10',
+    icon: 'bg-success/20 text-success',
+    title: 'text-success',
   },
   error: {
-    border: 'border-red-500/40',
-    bg: 'bg-red-500/10',
-    icon: 'bg-red-500/20 text-red-400',
-    title: 'text-red-400',
+    border: 'border-danger/40',
+    bg: 'bg-danger/10',
+    icon: 'bg-danger/20 text-danger',
+    title: 'text-danger',
   },
   warning: {
-    border: 'border-gold/40',
-    bg: 'bg-gold/10',
-    icon: 'bg-gold/20 text-gold',
-    title: 'text-gold',
+    border: 'border-warning/40',
+    bg: 'bg-warning/10',
+    icon: 'bg-warning/20 text-warning',
+    title: 'text-warning',
   },
   info: {
-    border: 'border-white/20',
-    bg: 'bg-white/5',
-    icon: 'bg-white/10 text-white/60',
-    title: 'text-white',
+    border: 'border-[color:var(--border)]',
+    bg: 'bg-[rgb(var(--surface-rgb)/0.6)]',
+    icon: 'bg-[rgb(var(--info-rgb)/0.2)] text-info',
+    title: 'text-[color:var(--text)]',
   },
 };
 
@@ -103,14 +103,14 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
       <div className="min-w-0 flex-1">
         <p className={`text-sm font-semibold ${c.title}`}>{toast.title}</p>
         {toast.message && (
-          <p className="mt-0.5 text-xs text-neutral-400 leading-relaxed">{toast.message}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-[color:var(--text-muted)]">{toast.message}</p>
         )}
       </div>
 
       {/* Dismiss */}
       <button
         onClick={(e) => { e.stopPropagation(); onDismiss(toast.id); }}
-        className="shrink-0 text-neutral-600 hover:text-neutral-400 transition text-xs"
+        className="shrink-0 text-xs text-[color:var(--text-muted)] transition hover:text-[color:var(--text)]"
       >
         ✕
       </button>
