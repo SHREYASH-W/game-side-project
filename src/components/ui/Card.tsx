@@ -25,7 +25,7 @@ export function Card({ variant = 'default', className, children, onClick, href }
     <div
       onClick={onClick}
       className={clsx(
-        'rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)]',
+        'texture-damask rounded-2xl border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.72)] backdrop-blur-md',
         VARIANTS[variant],
         className,
       )}

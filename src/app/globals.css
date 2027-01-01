@@ -47,8 +47,15 @@
   body {
     background-color: var(--bg);
     background-image:
-      radial-gradient(ellipse 100% 60% at 50% -5%, rgb(var(--accent-rgb) / 0.10) 0%, transparent 70%),
-      radial-gradient(ellipse 60% 40% at 80% 80%, rgb(var(--accent-secondary-rgb) / 0.05) 0%, transparent 60%);
+      /* Dark vignette so text is always readable */
+      linear-gradient(to bottom, rgb(var(--bg-rgb) / 0.82) 0%, rgb(var(--bg-rgb) / 0.70) 40%, rgb(var(--bg-rgb) / 0.88) 100%),
+      /* Subtle gold glow kept from original */
+      radial-gradient(ellipse 100% 60% at 50% -5%, rgb(var(--accent-rgb) / 0.08) 0%, transparent 70%),
+      /* The casino photo */
+      url('/bg-main.jpg');
+    background-size: cover;
+    background-position: center top;
+    background-attachment: fixed;
     color: var(--text);
     min-height: 100dvh;
   }
@@ -61,6 +68,50 @@
   }
   .glass-panel-gold {
     @apply rounded-2xl border-[rgb(var(--accent-rgb)/0.25)] bg-[rgb(var(--accent-rgb)/0.05)] backdrop-blur-xl;
+  }
+
+  /* ── Damask texture overlay (on cards / panels) ── */
+  .texture-damask {
+    position: relative;
+  }
+  .texture-damask::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url('/bg-damask.jpg');
+    background-size: cover;
+    background-position: center;
+    opacity: 0.04;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .texture-damask > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Purple bokeh accent (hero sections) ── */
+  .bokeh-overlay {
+    position: relative;
+    overflow: hidden;
+  }
+  .bokeh-overlay::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url('/bg-bokeh.jpg');
+    background-size: cover;
+    background-position: center;
+    opacity: 0.07;
+    mix-blend-mode: screen;
+    filter: blur(2px);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .bokeh-overlay > * {
+    position: relative;
+    z-index: 1;
   }
 
   /* ── Glow utilities ── */
