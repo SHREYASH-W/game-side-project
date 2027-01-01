@@ -45,7 +45,7 @@ async function payCashout(tx: Prisma.TransactionClient, bet: {
 }
 
 async function advanceCrashRound(tx: Prisma.TransactionClient, now: Date) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CRASH_LOCK_ID})`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CRASH_LOCK_ID})::text`;
   let round = await tx.crashRound.findFirst({
     where: { status: { in: ['BETTING', 'RUNNING'] } },
     orderBy: { createdAt: 'desc' },
@@ -199,7 +199,7 @@ export async function placeCrashBet(input: {
   return prisma.$transaction(async (tx) => {
     const duplicate = await tx.crashBet.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
     if (duplicate) throw new CrashGameError('This bet request has already been processed.', 409);
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CRASH_LOCK_ID})`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CRASH_LOCK_ID})::text`;
 
     const liveConfig = await tx.gameConfig.findUnique({ where: { gameSlug: 'crash' } });
     if (!liveConfig?.isEnabled) throw new GameDisabledError('crash');

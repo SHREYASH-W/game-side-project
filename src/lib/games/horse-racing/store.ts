@@ -134,7 +134,7 @@ async function settleRound(tx: Prisma.TransactionClient, race: {
 }
 
 async function advanceRace(tx: Prisma.TransactionClient, now: Date) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})`;
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})::text`;
   let race = await tx.horseRace.findFirst({
     where: { status: { in: ['BETTING', 'RUNNING'] } },
     orderBy: { createdAt: 'desc' },
@@ -295,7 +295,7 @@ export async function placeHorseWager(input: {
     if (await tx.horseRaceBet.findUnique({ where: { idempotencyKey: input.idempotencyKey } })) {
       throw new HorseRaceError('This wager request has already been processed.', 409);
     }
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})::text`;
     const liveConfig = await tx.gameConfig.findUnique({ where: { gameSlug: 'horse-racing' } });
     if (!liveConfig?.isEnabled) throw new GameDisabledError('horse-racing');
     if (input.amount < liveConfig.minBet || input.amount > liveConfig.maxBet) {
@@ -342,7 +342,7 @@ export async function placeHorseWager(input: {
 
 export async function cancelHorseRace(input: { raceId: string; adminId: string; reason: string }) {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})`;
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${RACE_LOCK_ID})::text`;
     const race = await tx.horseRace.findUnique({ where: { id: input.raceId } });
     if (!race || race.status !== 'BETTING') throw new HorseRaceError('Only a race with open betting can be cancelled.', 409);
     if (new Date() >= race.bettingEndsAt) throw new HorseRaceError('Race betting has closed; this race can no longer be cancelled.', 409);
