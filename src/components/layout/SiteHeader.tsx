@@ -35,15 +35,22 @@ interface NotificationsResponse {
   unreadCount: number;
 }
 
-const NAV_ITEMS = [
+// All games — used only in the mobile drawer.
+const ALL_NAV_ITEMS = [
   { href: '/casino',           label: 'Lobby',       Icon: LayoutDashboard },
   { href: '/casino/roulette',  label: 'Roulette',    Icon: Circle   },
-  { href: '/casino/blackjack', label: 'Blackjack',    Icon: Club    },
-  { href: '/casino/slots',     label: 'Slots',       Icon: Cherry  },
-  { href: '/casino/dice',      label: 'Dice',        Icon: Dices   },
-  { href: '/casino/coinflip',  label: 'Coin Flip',   Icon: Coins   },
-  { href: '/casino/poker',     label: 'Poker',       Icon: Spade   },
-  { href: '/leaderboard',      label: 'Leaderboard', Icon: Trophy  },
+  { href: '/casino/blackjack', label: 'Blackjack',   Icon: Club     },
+  { href: '/casino/slots',     label: 'Slots',       Icon: Cherry   },
+  { href: '/casino/dice',      label: 'Dice',        Icon: Dices    },
+  { href: '/casino/coinflip',  label: 'Coin Flip',   Icon: Coins    },
+  { href: '/casino/poker',     label: 'Poker',       Icon: Spade    },
+  { href: '/leaderboard',      label: 'Leaderboard', Icon: Trophy   },
+];
+
+// Only these two links appear in the top bar — everything else is in the drawer.
+const NAV_ITEMS = [
+  { href: '/casino',      label: 'Lobby',       Icon: LayoutDashboard },
+  { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy          },
 ];
 
 const ACCOUNT_MENU = [
@@ -143,7 +150,6 @@ export function SiteHeader({
   const navRows = isAdmin
     ? [...NAV_ITEMS, { href: '/admin', label: 'Admin', Icon: ShieldCheck }]
     : NAV_ITEMS;
-
   const navLink = ({ href, label, Icon }: (typeof NAV_ITEMS)[number] & { href: string }) => (
     <Link
       key={href}
@@ -181,8 +187,8 @@ export function SiteHeader({
           </span>
         </Link>
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-0.5 md:flex">
+        {/* Top-bar nav — Lobby + Leaderboard only */}
+        <nav className="flex items-center gap-0.5">
           {navRows.map((item) => navLink(item))}
         </nav>
 
@@ -323,11 +329,11 @@ export function SiteHeader({
             </AnimatePresence>
           </div>
 
-          {/* Mobile menu */}
+          {/* Hamburger — always visible */}
           <button
             onClick={() => setDrawerOpen(true)}
             aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:text-[color:var(--accent)] md:hidden"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:text-[color:var(--accent)]"
           >
             <Menu size={16} />
           </button>
@@ -337,7 +343,7 @@ export function SiteHeader({
       <MobileDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        nav={NAV_ITEMS.map(({ href, label, Icon }) => ({ href, label, icon: Icon }))}
+        nav={ALL_NAV_ITEMS.map(({ href, label, Icon }) => ({ href, label, icon: Icon }))}
         isAdmin={isAdmin}
         balance={balance}
         username={username}

@@ -56,7 +56,7 @@ export function MobileDrawer({ open, onClose, nav, isAdmin = false, balance, use
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm"
           />
           <motion.aside
             key="drawer-panel"
@@ -64,7 +64,7 @@ export function MobileDrawer({ open, onClose, nav, isAdmin = false, balance, use
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="fixed right-0 top-0 z-[70] flex h-full w-72 max-w-[85vw] flex-col border-l border-[color:var(--border)] bg-[color:var(--bg-secondary)] shadow-2xl md:hidden"
+            className="fixed right-0 top-0 z-[70] flex h-full w-72 max-w-[85vw] flex-col border-l border-[color:var(--border)] bg-[color:var(--bg-secondary)] shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-[color:var(--border)] px-4 py-4">
               <span className="text-xs font-extrabold tracking-[0.3em] text-[color:var(--accent)]">
