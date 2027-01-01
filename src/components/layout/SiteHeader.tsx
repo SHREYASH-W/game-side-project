@@ -8,8 +8,8 @@ import { signOut } from 'next-auth/react';
 import clsx from 'clsx';
 
 import {
-  Bell, ChevronDown, Cherry, Circle, Club, Coins, Dices, LayoutDashboard, LogOut,
-  Menu, Receipt, Settings, ShieldCheck, Spade, Trophy, User,
+  BarChart3, Bell, ChevronDown, Cherry, Circle, Club, Coins, Dices, LayoutDashboard, LogOut,
+  Menu, Receipt, Settings, ShieldCheck, Spade, Trophy, User, Zap,
 } from '@/components/ui/Icons';
 import { Badge } from '@/components/ui/Badge';
 import { useBalance } from '@/hooks/use-balance';
@@ -44,6 +44,9 @@ const ALL_NAV_ITEMS = [
   { href: '/casino/dice',      label: 'Dice',        Icon: Dices    },
   { href: '/casino/coinflip',  label: 'Coin Flip',   Icon: Coins    },
   { href: '/casino/poker',     label: 'Poker',       Icon: Spade    },
+  { href: '/casino/horse-racing', label: 'Horse Racing', Icon: Trophy },
+  { href: '/casino/crash',      label: 'Flightline',   Icon: Zap     },
+  { href: '/casino/prediction', label: 'Prediction Exchange', Icon: BarChart3 },
   { href: '/leaderboard',      label: 'Leaderboard', Icon: Trophy   },
 ];
 

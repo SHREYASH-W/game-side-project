@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Receipt,
   Settings,
+  Trophy,
   Users,
 } from '@/components/ui/Icons';
 
@@ -31,6 +32,8 @@ const SECTIONS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { href: '/admin/players', label: 'Players', icon: Users },
       { href: '/admin/games', label: 'Games', icon: Settings },
+      { href: '/admin/horse-racing', label: 'Race Control', icon: Trophy },
+      { href: '/admin/prediction', label: 'Prediction Markets', icon: BarChart3 },
       { href: '/admin/credits/requests', label: 'Credit Requests', icon: Coins },
     ],
   },

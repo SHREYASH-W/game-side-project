@@ -7,6 +7,7 @@ import * as THREE from 'three';
 
 import { Card3D } from './Card3D';
 import { CardTable3D, BLACKJACK_TABLE_URL } from './CardTable3D';
+import { CasinoProp3D, CARD_SHOE_URL, CHIP_STACKS_URL } from './CasinoProp3D';
 import {
   RouletteChip3D,
   CHIP_HEIGHT,
@@ -117,6 +118,8 @@ function TableContents({
       <SceneLights3D lowQuality={lowQuality} />
       <CasinoFloor />
       <CardTable3D tableUrl={BLACKJACK_TABLE_URL} lowQuality={lowQuality} />
+      <CasinoProp3D url={CARD_SHOE_URL} position={[-0.92, FELT_Y, -0.31]} width={0.3} rotationY={Math.PI / 2} />
+      <CasinoProp3D url={CHIP_STACKS_URL} position={[0.94, FELT_Y, -0.3]} width={0.3} rotationY={-Math.PI / 8} />
 
       {/* Dealer cards */}
       {dealerVisible.map((card, i) => (

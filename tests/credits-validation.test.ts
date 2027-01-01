@@ -43,6 +43,12 @@ describe('computeNewBalance', () => {
     if (!result.ok) expect(result.code).toBe('EXCEEDS_MAXIMUM');
   });
 
+  it('allows returning escrow above maximum when bypassMaximum is true', () => {
+    const result = computeNewBalance(9_900, 200, 0, 10_000, false, true);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.newBalance).toBe(10_100);
+  });
+
   it('fails for a zero delta', () => {
     const result = computeNewBalance(500, 0, 0, 10_000);
     expect(result.ok).toBe(false);

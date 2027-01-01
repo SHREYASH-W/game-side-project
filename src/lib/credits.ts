@@ -34,6 +34,7 @@ export function computeNewBalance(
   min: number,
   max: number,
   bypassMinimum = false,
+  bypassMaximum = false,
 ): { ok: true; newBalance: number } | { ok: false; code: CreditErrorCode; message: string } {
   if (delta === 0) {
     return { ok: false, code: 'ZERO_AMOUNT', message: 'Amount must not be zero.' };
@@ -46,7 +47,7 @@ export function computeNewBalance(
       message: `Balance would drop below minimum (${min}). Current: ${balance}, delta: ${delta}.`,
     };
   }
-  if (newBalance > max) {
+  if (!bypassMaximum && newBalance > max) {
     return {
       ok: false,
       code: 'EXCEEDS_MAXIMUM',
@@ -68,6 +69,8 @@ export interface AdjustOptions {
   adminId?: string;
   idempotencyKey?: string;
   bypassMinimum?: boolean;
+  /** Use only to return previously escrowed credits; never for discretionary awards. */
+  bypassMaximum?: boolean;
 }
 
 export interface AdjustResult {
@@ -115,7 +118,7 @@ export const CreditService = {
     tx: Prisma.TransactionClient,
     opts: AdjustOptions,
   ): Promise<AdjustResult> {
-    const { userId, amount, type, reason, adminId, idempotencyKey, bypassMinimum } = opts;
+    const { userId, amount, type, reason, adminId, idempotencyKey, bypassMinimum, bypassMaximum } = opts;
 
     if (amount === 0) {
       throw new CreditError('ZERO_AMOUNT', 'Amount must not be zero.');
@@ -146,7 +149,7 @@ export const CreditService = {
     const previousBalance = rows[0].balance;
     const minBalance = await getSetting('minimumBalance', 0, tx);
     const maxBalance = await getSetting('maximumBalance', 10_000_000, tx);
-    const check = computeNewBalance(previousBalance, amount, minBalance, maxBalance, bypassMinimum);
+    const check = computeNewBalance(previousBalance, amount, minBalance, maxBalance, bypassMinimum, bypassMaximum);
     if (!check.ok) throw new CreditError(check.code, check.message);
     const { newBalance } = check;
 

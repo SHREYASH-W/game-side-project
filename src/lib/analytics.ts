@@ -28,7 +28,7 @@ export function isExcludedLedgerReason(reason: string | null | undefined): boole
  * reasons that carry no slug prefix.
  */
 export function gameSlugFromReason(reason: string | null | undefined): string | null {
-  const match = /^[a-z]+(?=:|\s)/.exec(reason ?? '');
+  const match = /^[a-z]+(?:-[a-z]+)*(?=:|\s)/.exec(reason ?? '');
   return match ? match[0] : null;
 }
 

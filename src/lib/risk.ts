@@ -5,15 +5,13 @@ export const DEFAULT_CASINO_RESERVE = 1_000_000;
 export const DEFAULT_MAX_PAYOUT_EXPOSURE = 100000;
 
 /**
- * Player-vs-player games. Their pots are redistributions of already-deducted
- * player stacks, so the house has no payout liability on their wagers and
- * they are excluded from the shared payout-exposure cap (buy-in limit and
- * balance checks still apply). Poker ledger rows are also excluded from the
- * bankroll profit base by their `poker`-prefixed reason — any new ledger
- * reason for these games must keep that prefix. Poker's rake revenue is
- * booked separately from settled session outcomes, never through the ledger.
+ * Player-funded pools. Poker pots and pari-mutuel horse pools are funded by
+ * already-debited player stakes, so they create no unfunded house payout
+ * exposure and are excluded from the shared payout-exposure cap (balance
+ * checks still apply). Poker's held buy-ins are separately excluded from
+ * bankroll profit; horse-racing wagers continue through the standard ledger.
  */
-export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker']);
+export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker', 'horse-racing']);
 
 export type BetRejectionCode = 'bet_too_large' | 'insufficient_funds' | 'bet_exposure';
 
@@ -49,9 +47,8 @@ export function resolveMaxPayoutExposure(customConfig: unknown): number {
 }
 
 /**
- * Worst-case payout recorded on a Bet row (`betData.potentialPayout`), used to
- * keep open-session exposure payout-denominated. Falls back to the stake for
- * rows that never recorded one.
+ * Worst-case return recorded on a generic Bet row (`betData.potentialPayout`),
+ * used for open-session exposure. Falls back to the stake for older rows.
  */
 export function readPotentialPayout(betData: unknown, amount: number): number {
   const raw = (betData as Record<string, unknown> | null | undefined)?.potentialPayout;
@@ -105,8 +102,7 @@ export interface BankrollTotals {
   winSum: number;
   deductionSum: number;
   resetSum: number;
-  /** Poker rake retained by the house across settled hands. Poker pot flows
-   *  are excluded from the ledger sums above, so rake is added explicitly. */
+  /** Poker rake retained by the house across settled hands. */
   pokerRakeSum?: number;
 }
 
@@ -132,12 +128,8 @@ export const RiskEngine = {
    * cannot cover it, or the round's worst-case payout plus the game's
    * outstanding open-session exposure would exceed maxPayoutExposure.
    *
-   * The ledger (CreditService.adjust) remains the enforcement point against
-   * concurrent overdrafts; this gate is the fast rejection path.
-   *
    * `potentialPayout` lets stateful callers supply the exact worst-case
-   * return (stake × payout multiplier, jackpot included); it defaults to
-   * stake × config.payoutMultiplier.
+   * return (stake × payout multiplier, jackpot included).
    */
   async checkBetAllowed(
     userId: string,
@@ -149,10 +141,10 @@ export const RiskEngine = {
     const worstCasePayout =
       potentialPayout ?? Math.ceil(stake * (config.payoutMultiplier ?? 1));
 
-    const isPlayerVsPlayer = PLAYER_VS_PLAYER_SLUGS.has(gameSlug);
+    const isPlayerFundedPool = PLAYER_VS_PLAYER_SLUGS.has(gameSlug);
     const [creditBalance, openExposure] = await Promise.all([
       prisma.creditBalance.findUnique({ where: { userId } }),
-      isPlayerVsPlayer
+      isPlayerFundedPool
         ? Promise.resolve(0)
         : RiskEngine.getExposure(gameSlug),
     ]);
@@ -167,17 +159,24 @@ export const RiskEngine = {
     });
   },
 
-  /**
-   * Outstanding payout exposure for the game: the worst-case credits the house
-   * could have to pay for bets recorded in GameSessions that have not ended
-   * yet. Every wired route records `betData.potentialPayout` (stake × the
-   * game's worst-case multiplier) on its Bet row, so concurrent stateful
-   * sessions (blackjack) are priced at their payout liability, not at bare
-   * stakes. Player-vs-player games (poker) return 0: their pots settle on
-   * player stacks and never cost the house a payout.
-   */
+  /** Outstanding payout liability still backed by open, server-side state. */
   async getExposure(gameSlug: string): Promise<number> {
     if (PLAYER_VS_PLAYER_SLUGS.has(gameSlug)) return 0;
+    if (gameSlug === 'crash') {
+      const [config, activeBets] = await Promise.all([
+        prisma.gameConfig.findUnique({ where: { gameSlug: 'crash' }, select: { customConfig: true } }),
+        prisma.crashBet.aggregate({
+          where: { status: 'ACTIVE', round: { status: { in: ['BETTING', 'RUNNING'] } } },
+          _sum: { amount: true },
+        }),
+      ]);
+      const raw = config?.customConfig as Record<string, unknown> | null;
+      const configuredMax = readNumberSetting(raw?.maxMultiplier, 1000);
+      const growthRate = readNumberSetting(raw?.growthRate, 0.12);
+      const roundSeconds = readNumberSetting(raw?.roundSeconds, 60);
+      const maxMultiplier = Math.min(configuredMax, Math.exp(growthRate * roundSeconds));
+      return Math.ceil((activeBets._sum.amount ?? 0) * maxMultiplier);
+    }
     const bets = await prisma.bet.findMany({
       where: { session: { endedAt: null, gameSlug } },
       select: { amount: true, betData: true },
@@ -186,22 +185,95 @@ export const RiskEngine = {
   },
 
   /**
-   * Available casino funds: the seeded reserve capital (PlatformSetting
-   * `casinoReserve`) plus realized house profit from the ledger. A freshly
-   * seeded platform with no play reports the reserve itself, not zero.
-   *
-   * Poker ledger rows (buy-ins, stack refunds — all recorded with a
-   * `poker`-prefixed reason) are excluded from the profit base: pot flows
-   * are live player-liability obligations held outside the balance, so
-   * counting them as realized profit would overstate the bankroll whenever a
-   * table is seated. The rake each settled hand retains is house revenue, so
-   * it is added back from the `rake` field of settled poker session outcomes.
+   * Current amount of player money held in game pools, orders, or tables, plus
+   * worst-case payouts for open house-backed rounds. Used to distinguish
+   * liquid reserves from money committed to players.
+   */
+  async getOutstandingEscrow(): Promise<{
+    blackjack: number;
+    horseRacing: number;
+    crash: number;
+    predictionCollateral: number;
+    predictionOrders: number;
+    poker: number;
+    total: number;
+    unsettledWagers: { blackjack: number; horseRacing: number; crash: number; prediction: number };
+  }> {
+    const [blackjack, blackjackBets, crash, crashBets, races, predictionMarkets, predictionOrders, pokerTables] = await Promise.all([
+      RiskEngine.getExposure('blackjack'),
+      prisma.bet.aggregate({
+        where: { session: { endedAt: null, gameSlug: 'blackjack' } },
+        _sum: { amount: true },
+      }),
+      RiskEngine.getExposure('crash'),
+      prisma.crashBet.aggregate({
+        where: { status: 'ACTIVE', round: { status: { in: ['BETTING', 'RUNNING'] } } },
+        _sum: { amount: true },
+      }),
+      prisma.horseRace.findMany({
+        where: { status: { in: ['BETTING', 'RUNNING'] } },
+        select: { carryoverPools: true, bets: { select: { amount: true } } },
+      }),
+      prisma.predictionMarket.aggregate({
+        where: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED'] } },
+        _sum: { collateral: true },
+      }),
+      prisma.predictionOrder.aggregate({
+        where: { status: 'OPEN', side: 'BUY', market: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED'] } } },
+        _sum: { reservedGold: true },
+      }),
+      prisma.pokerTable.findMany({ select: { state: true } }),
+    ]);
+
+    const horseRacing = races.reduce((total, race) => {
+      const carryovers = race.carryoverPools && typeof race.carryoverPools === 'object'
+        ? race.carryoverPools as Record<string, unknown>
+        : {};
+      const carryover = Object.values(carryovers).reduce<number>((sum, amount) => sum + readNumberSetting(amount, 0), 0);
+      return total + carryover + race.bets.reduce((sum, bet) => sum + bet.amount, 0);
+    }, 0);
+
+    const poker = pokerTables.reduce((total, table) => {
+      const state = table.state as Record<string, unknown>;
+      const seats = Array.isArray(state.seats) ? state.seats as Array<Record<string, unknown> | null> : [];
+      const stacks = seats.reduce((sum, seat) => sum + readNumberSetting(seat?.stack, 0), 0);
+      const contributions = state.potContributions && typeof state.potContributions === 'object'
+        ? state.potContributions as Record<string, unknown>
+        : {};
+      const pot = Object.values(contributions).reduce<number>((sum, amount) => sum + readNumberSetting(amount, 0), 0);
+      return total + stacks + pot;
+    }, 0);
+
+    const predictionCollateral = predictionMarkets._sum.collateral ?? 0;
+    const predictionOrderReserve = predictionOrders._sum.reservedGold ?? 0;
+    const unsettledWagers = {
+      blackjack: blackjackBets._sum.amount ?? 0,
+      horseRacing,
+      crash: crashBets._sum.amount ?? 0,
+      prediction: predictionCollateral + predictionOrderReserve,
+    };
+    return {
+      blackjack,
+      horseRacing,
+      crash,
+      predictionCollateral,
+      predictionOrders: predictionOrderReserve,
+      poker,
+      total: blackjack + horseRacing + crash + predictionCollateral + predictionOrderReserve + poker,
+      unsettledWagers,
+    };
+  },
+
+  /**
+   * Available casino funds: seeded reserve + realized house profit − open
+   * player liabilities. Poker's table balances and rake are included from the
+   * durable table state rather than its buy-in ledger rows.
    */
   async getCasinoBankroll(): Promise<number> {
     const setting = await prisma.platformSetting.findUnique({ where: { key: 'casinoReserve' } });
     const reserve = readNumberSetting(setting?.value, DEFAULT_CASINO_RESERVE);
 
-    const [grouped, pokerSessions] = await Promise.all([
+    const [grouped, pokerSessions, escrow] = await Promise.all([
       prisma.creditTransaction.groupBy({
         by: ['type'],
         _sum: { amount: true },
@@ -214,6 +286,7 @@ export const RiskEngine = {
         where: { gameSlug: 'poker' },
         select: { outcome: true },
       }),
+      RiskEngine.getOutstandingEscrow(),
     ]);
 
     const sumFor = (type: string): number =>
@@ -224,7 +297,7 @@ export const RiskEngine = {
       0,
     );
 
-    return computeBankroll({
+    const grossBankroll = computeBankroll({
       reserve,
       betSum: sumFor('BET'),
       winSum: sumFor('WIN'),
@@ -232,11 +305,12 @@ export const RiskEngine = {
       resetSum: sumFor('RESET'),
       pokerRakeSum,
     });
+    return grossBankroll - escrow.total;
   },
 
   /**
-   * Compares the casino bankroll against the reserveThreshold
-   * PlatformSetting (default 10000) so the admin warning can fire.
+   * Compares the available casino bankroll with reserveThreshold so the admin
+   * warning includes player funds that remain in open game liabilities.
    */
   async checkReserveThreshold(): Promise<{
     warning: boolean;

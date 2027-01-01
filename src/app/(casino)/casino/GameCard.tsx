@@ -52,6 +52,21 @@ const SLUG_STYLE: Record<string, { shape: string; iconBg: string; wash: string }
     iconBg: 'linear-gradient(200deg, rgb(var(--accent-rgb)/0.3), rgb(var(--accent-secondary-rgb)/0.24))',
     wash: 'linear-gradient(300deg, rgb(var(--accent-secondary-rgb)/0.24), rgb(var(--accent-rgb)/0.14) 55%, transparent)',
   },
+  'horse-racing': {
+    shape: 'rounded-t-[2rem] rounded-b-xl',
+    iconBg: 'linear-gradient(150deg, rgb(var(--accent-rgb)/0.3), rgb(var(--accent-secondary-rgb)/0.28))',
+    wash: 'linear-gradient(145deg, rgb(var(--accent-secondary-rgb)/0.26), rgb(var(--accent-rgb)/0.16) 58%, transparent)',
+  },
+  prediction: {
+    shape: 'rounded-2xl ring-1 ring-[rgb(var(--accent-secondary-rgb)/0.4)]',
+    iconBg: 'linear-gradient(145deg, rgb(var(--accent-secondary-rgb)/0.34), rgb(var(--accent-rgb)/0.16))',
+    wash: 'linear-gradient(135deg, rgb(var(--accent-secondary-rgb)/0.2), rgb(var(--accent-rgb)/0.12) 60%, transparent)',
+  },
+  crash: {
+    shape: 'rounded-2xl rotate-3',
+    iconBg: 'radial-gradient(circle at 35% 30%, rgb(var(--accent-rgb)/0.32), rgb(var(--accent-secondary-rgb)/0.24))',
+    wash: 'linear-gradient(160deg, rgb(var(--accent-rgb)/0.24), rgb(var(--accent-secondary-rgb)/0.18) 55%, transparent)',
+  },
 };
 
 const FALLBACK_STYLE = SLUG_STYLE.slots;

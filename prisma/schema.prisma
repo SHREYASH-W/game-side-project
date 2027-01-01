@@ -54,6 +54,16 @@ model User {
   adminWithdrawalRequests WithdrawalRequest[]      @relation("WithdrawalRequestAdmin")
   passwordResetTokens   PasswordResetToken[]      @relation("PasswordResetTokenUser")
   gameConfigsUpdated    GameConfig[]              @relation("GameConfigAdmin")
+  horseRaceBets         HorseRaceBet[]
+  crashBets             CrashBet[]
+  predictionMarketsCreated PredictionMarket[] @relation("PredictionMarketCreator")
+  predictionMarketsResolved PredictionMarket[] @relation("PredictionMarketResolver")
+  predictionMarketsApproved PredictionMarket[] @relation("PredictionMarketApprover")
+  predictionPositions   PredictionPosition[]
+  predictionOrders      PredictionOrder[]
+  predictionActions     PredictionAction[]
+  predictionBuyTrades   PredictionTrade[] @relation("PredictionTradeBuyer")
+  predictionSellTrades  PredictionTrade[] @relation("PredictionTradeSeller")
 
   @@index([status])
 }
@@ -200,6 +210,213 @@ model Bet {
 
   @@index([userId, createdAt])
   @@index([sessionId])
+}
+
+model HorseRace {
+  id               String   @id
+  status           String   @default("BETTING")
+  bettingEndsAt    DateTime
+  raceEndsAt       DateTime
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  serverSeed       String
+  seedHash         String
+  horses           Json
+  result           Json?
+  carryoverPools   Json     @default("{}")
+  rolloverPools    Json     @default("{}")
+  commissionRate   Float    @default(0.04)
+  createdAt        DateTime @default(now())
+  bets             HorseRaceBet[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model HorseRaceBet {
+  id             String   @id @default(cuid())
+  raceId         String
+  userId         String
+  betType        String
+  selection      Json
+  amount         Int
+  payout         Int      @default(0)
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+
+  race HorseRace @relation(fields: [raceId], references: [id], onDelete: Restrict)
+  user User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([raceId, betType])
+  @@index([userId, createdAt])
+}
+
+model CrashRound {
+  id             String   @id
+  status         String   @default("BETTING")
+  bettingEndsAt  DateTime
+  startedAt      DateTime?
+  crashedAt      DateTime?
+  settledAt      DateTime?
+  serverSeed     String
+  seedHash       String
+  crashPoint     Float
+  settings       Json
+  createdAt      DateTime @default(now())
+  bets           CrashBet[]
+
+  @@index([status, createdAt])
+  @@index([createdAt])
+}
+
+model CrashBet {
+  id                String   @id @default(cuid())
+  roundId           String
+  userId            String
+  amount            Int
+  autoCashout       Float?
+  status            String   @default("ACTIVE")
+  cashoutMultiplier Float?
+  payout            Int      @default(0)
+  idempotencyKey    String   @unique
+  createdAt         DateTime @default(now())
+
+  round CrashRound @relation(fields: [roundId], references: [id], onDelete: Restrict)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([roundId, userId])
+  @@index([roundId, status])
+  @@index([userId, createdAt])
+}
+
+model PredictionMarket {
+  id                  String   @id
+  question            String
+  description         String
+  category            String
+  status              String   @default("DRAFT")
+  resolutionSource    String
+  resolutionCriteria  String
+  resolutionEvidence String?
+  opensAt             DateTime?
+  closesAt            DateTime
+  resolutionDeadline  DateTime
+  disputeEndsAt       DateTime?
+  disputeReason       String?
+  creatorId           String
+  resolverId          String?
+  approvedById         String?
+  winningOutcomeId    String?
+  collateral          Int      @default(0)
+  volume              Int      @default(0)
+  feeCollected        Int      @default(0)
+  createdAt           DateTime @default(now())
+  settledAt           DateTime?
+
+  creator   User  @relation("PredictionMarketCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  resolver  User? @relation("PredictionMarketResolver", fields: [resolverId], references: [id], onDelete: Restrict)
+  approver  User? @relation("PredictionMarketApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  outcomes  PredictionOutcome[]
+  positions PredictionPosition[]
+  orders    PredictionOrder[]
+  trades    PredictionTrade[]
+  actions   PredictionAction[]
+
+  @@index([status, closesAt])
+  @@index([category, status])
+  @@index([creatorId, createdAt])
+}
+
+model PredictionOutcome {
+  id        String @id
+  marketId  String
+  label     String
+  sortOrder Int    @default(0)
+  market    PredictionMarket @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  positions PredictionPosition[]
+  orders    PredictionOrder[]
+  trades    PredictionTrade[]
+
+  @@unique([marketId, label])
+  @@index([marketId, sortOrder])
+}
+
+model PredictionPosition {
+  id                String @id @default(cuid())
+  marketId          String
+  outcomeId         String
+  userId            String
+  quantity          Int    @default(0)
+  reservedQuantity  Int    @default(0)
+  market            PredictionMarket @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  outcome           PredictionOutcome @relation(fields: [outcomeId], references: [id], onDelete: Restrict)
+  user              User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([outcomeId, userId])
+  @@index([marketId, userId])
+}
+
+model PredictionOrder {
+  id              String   @id
+  marketId        String
+  outcomeId       String
+  userId          String
+  side            String
+  orderType       String   @default("LIMIT")
+  limitPrice      Int
+  feeRate         Float    @default(0.01)
+  quantity        Int
+  remaining       Int
+  reservedGold    Int      @default(0)
+  status          String   @default("OPEN")
+  idempotencyKey  String   @unique
+  createdAt       DateTime @default(now())
+  market          PredictionMarket @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  outcome         PredictionOutcome @relation(fields: [outcomeId], references: [id], onDelete: Restrict)
+  user            User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  buyTrades       PredictionTrade[] @relation("PredictionTradeBuyOrder")
+  sellTrades      PredictionTrade[] @relation("PredictionTradeSellOrder")
+
+  @@index([marketId, outcomeId, side, status, limitPrice, createdAt])
+  @@index([userId, status, createdAt])
+}
+
+model PredictionTrade {
+  id          String   @id
+  marketId    String
+  outcomeId   String
+  buyOrderId  String
+  sellOrderId String
+  buyerId     String
+  sellerId    String
+  price       Int
+  quantity    Int
+  fee         Int
+  createdAt   DateTime @default(now())
+  market      PredictionMarket @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  outcome     PredictionOutcome @relation(fields: [outcomeId], references: [id], onDelete: Restrict)
+  buyOrder    PredictionOrder @relation("PredictionTradeBuyOrder", fields: [buyOrderId], references: [id], onDelete: Restrict)
+  sellOrder   PredictionOrder @relation("PredictionTradeSellOrder", fields: [sellOrderId], references: [id], onDelete: Restrict)
+  buyer       User @relation("PredictionTradeBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  seller      User @relation("PredictionTradeSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+
+  @@index([marketId, createdAt])
+  @@index([outcomeId, createdAt])
+}
+
+model PredictionAction {
+  id             String   @id @default(cuid())
+  marketId       String
+  userId         String
+  action         String
+  quantity       Int
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  market         PredictionMarket @relation(fields: [marketId], references: [id], onDelete: Restrict)
+  user           User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([marketId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model AdminAction {

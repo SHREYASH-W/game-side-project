@@ -12,6 +12,9 @@ import {
   pokerConfigSchema,
   rouletteConfigSchema,
   slotsConfigSchema,
+  horseRacingConfigSchema,
+  predictionConfigSchema,
+  crashConfigSchema,
 } from '@/lib/games/config';
 import { calculateTheoreticalRTP } from '@/lib/games/engine';
 import { prisma } from '@/lib/prisma';
@@ -51,6 +54,12 @@ function reParseCustomConfig(slug: string, merged: unknown): unknown {
         return coinflipConfigSchema.parse(merged);
       case 'poker':
         return pokerConfigSchema.parse(merged);
+      case 'horse-racing':
+        return horseRacingConfigSchema.parse(merged);
+      case 'prediction':
+        return predictionConfigSchema.parse(merged);
+      case 'crash':
+        return crashConfigSchema.parse(merged);
       default:
         return merged;
     }
