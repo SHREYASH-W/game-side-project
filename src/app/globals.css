@@ -47,17 +47,23 @@
   body {
     background-color: var(--bg);
     background-image:
-      /* Dark vignette so text is always readable */
-      linear-gradient(to bottom, rgb(var(--bg-rgb) / 0.82) 0%, rgb(var(--bg-rgb) / 0.70) 40%, rgb(var(--bg-rgb) / 0.88) 100%),
-      /* Subtle gold glow kept from original */
-      radial-gradient(ellipse 100% 60% at 50% -5%, rgb(var(--accent-rgb) / 0.08) 0%, transparent 70%),
-      /* The casino photo */
+      /* Keep the playing surface atmospheric, while protecting text contrast. */
+      linear-gradient(180deg, rgb(var(--bg-rgb) / 0.56) 0%, rgb(var(--bg-rgb) / 0.69) 42%, rgb(var(--bg-rgb) / 0.88) 100%),
+      radial-gradient(ellipse 82% 48% at 50% 0%, rgb(var(--accent-rgb) / 0.11) 0%, transparent 72%),
+      radial-gradient(ellipse 48% 38% at 100% 28%, rgb(var(--accent-secondary-rgb) / 0.09) 0%, transparent 74%),
       url('/bg-main.jpg');
-    background-size: cover;
-    background-position: center top;
-    background-attachment: fixed;
+    background-size: 100% 100%, 100% 100%, 100% 100%, cover;
+    background-position: center, center, center, center 28%;
+    background-repeat: no-repeat;
+    background-attachment: scroll, scroll, scroll, fixed;
     color: var(--text);
     min-height: 100dvh;
+  }
+
+  @media (max-width: 768px) {
+    body {
+      background-attachment: scroll;
+    }
   }
 }
 
@@ -78,10 +84,11 @@
     content: '';
     position: absolute;
     inset: 0;
-    background-image: url('/bg-damask.jpg');
+    background-image: url('/bg-bokeh.jpg');
     background-size: cover;
     background-position: center;
-    opacity: 0.04;
+    opacity: 0.055;
+    mix-blend-mode: soft-light;
     border-radius: inherit;
     pointer-events: none;
     z-index: 0;
@@ -100,7 +107,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background-image: url('/bg-bokeh.jpg');
+    background-image: url('/bg-damask.jpg');
     background-size: cover;
     background-position: center;
     opacity: 0.07;

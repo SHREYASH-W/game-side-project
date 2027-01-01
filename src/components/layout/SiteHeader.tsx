@@ -174,21 +174,21 @@ export function SiteHeader({
   );
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.72)] backdrop-blur-2xl texture-damask">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
+    <header className="texture-damask sticky top-0 z-50 border-b border-[color:var(--border)] bg-[linear-gradient(100deg,rgb(var(--bg-rgb)/0.94),rgb(var(--bg-secondary-rgb)/0.86)_55%,rgb(var(--bg-rgb)/0.94))] shadow-[0_8px_32px_rgb(0_0_0/0.18)] backdrop-blur-2xl">
+      <div className="mx-auto flex h-[4.25rem] max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
 
         {/* Logo */}
         <Link href="/casino" className="flex shrink-0 items-center gap-2.5 group">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.6)] text-[color:var(--bg)] shadow-md transition group-hover:shadow-[0_0_24px_-4px_rgb(var(--accent-rgb)/0.35)]">
             <Dices size={17} />
           </span>
-          <span className="hidden text-sm font-extrabold tracking-[0.3em] text-[color:var(--accent)] sm:block">
+          <span className="hidden text-sm font-extrabold tracking-[0.24em] text-[color:var(--accent)] md:block">
             PARLAMENTUM
           </span>
         </Link>
 
         {/* Top-bar nav — Lobby + Leaderboard only */}
-        <nav className="flex items-center gap-0.5">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
           {navRows.map((item) => navLink(item))}
         </nav>
 
@@ -256,7 +256,7 @@ export function SiteHeader({
           </div>
 
           {/* Gold balance chip */}
-          <div className="hidden items-center gap-2 rounded-full border border-[rgb(var(--accent-rgb)/0.3)] bg-[rgb(var(--accent-rgb)/0.08)] px-3 py-1.5 sm:flex">
+          <div className="hidden items-center gap-2 rounded-full border border-[rgb(var(--accent-rgb)/0.24)] bg-[linear-gradient(110deg,rgb(var(--accent-rgb)/0.09),rgb(var(--surface-rgb)/0.72))] px-3.5 py-2 shadow-[inset_0_1px_rgb(255_255_255/0.04)] lg:flex">
             <Coins size={14} className="text-[color:var(--accent)]" />
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[color:var(--text-muted)]">
               Gold
@@ -278,7 +278,7 @@ export function SiteHeader({
               onClick={() => setMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex items-center gap-2 rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] py-1.5 pl-1.5 pr-2.5 transition hover:border-[rgb(var(--accent-rgb)/0.5)]"
+              className="flex items-center gap-2 rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.7)] py-1.5 pl-1.5 pr-2 transition hover:border-[rgb(var(--accent-rgb)/0.45)] hover:bg-[rgb(var(--surface-rgb)/0.92)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent-rgb)/0.65)] sm:pr-2.5"
             >
               {avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -288,7 +288,7 @@ export function SiteHeader({
                   {username.charAt(0).toUpperCase()}
                 </span>
               )}
-              <span className="hidden max-w-[10rem] truncate text-sm font-medium text-[color:var(--text)] lg:block">
+              <span className="hidden max-w-[10rem] truncate text-sm font-medium text-[color:var(--text)] xl:block">
                 {username}
               </span>
               <ChevronDown size={14} className="text-[color:var(--text-muted)]" />
@@ -331,11 +331,24 @@ export function SiteHeader({
 
           {/* Hamburger — always visible */}
           <button
-            onClick={() => setDrawerOpen(true)}
-            aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:text-[color:var(--accent)]"
+            type="button"
+            onClick={() => {
+              setDrawerOpen((open) => !open);
+              setMenuOpen(false);
+              setBellOpen(false);
+            }}
+            aria-label={drawerOpen ? 'Close menu' : 'Open menu'}
+            aria-controls="casino-navigation-drawer"
+            aria-expanded={drawerOpen}
+            className={clsx(
+              'relative flex h-10 w-10 items-center justify-center rounded-xl border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgb(var(--accent-rgb)/0.7)]',
+              drawerOpen
+                ? 'border-[rgb(var(--accent-rgb)/0.45)] bg-[rgb(var(--accent-rgb)/0.12)] text-[color:var(--accent)] shadow-[0_0_22px_rgb(var(--accent-rgb)/0.12)]'
+                : 'border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.72)] text-[color:var(--text-muted)] hover:border-[rgb(var(--accent-rgb)/0.4)] hover:bg-[rgb(var(--accent-rgb)/0.08)] hover:text-[color:var(--accent)]',
+            )}
           >
-            <Menu size={16} />
+            <Menu size={19} strokeWidth={1.8} />
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border-2 border-[color:var(--bg-secondary)] bg-[color:var(--accent)]" />
           </button>
         </div>
       </div>
