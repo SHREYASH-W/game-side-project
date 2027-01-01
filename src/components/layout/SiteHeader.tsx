@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { signOut } from 'next-auth/react';
 import clsx from 'clsx';
@@ -15,12 +15,24 @@ import { Badge } from '@/components/ui/Badge';
 import { useBalance } from '@/hooks/use-balance';
 import { MobileDrawer } from './MobileDrawer';
 
+interface NotificationItem {
+  id: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
 interface SiteHeaderProps {
   initialBalance: number;
   username: string;
   avatarUrl?: string | null;
   isAdmin?: boolean;
   initialUnread?: number;
+}
+
+interface NotificationsResponse {
+  items: NotificationItem[];
+  unreadCount: number;
 }
 
 const NAV_ITEMS = [
@@ -52,7 +64,10 @@ export function SiteHeader({
   const { balance, refetch, loading } = useBalance(initialBalance);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [unread, setUnread] = useState(initialUnread);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const bellRef = useRef<HTMLDivElement>(null);
 
   // Keep the gold balance fresh without any polling inside the hook itself.
   useEffect(() => {
@@ -62,28 +77,55 @@ export function SiteHeader({
     return () => clearInterval(id);
   }, [refetch]);
 
-  // Unread notification count (server passes an initial value as a fallback).
-  useEffect(() => {
-    let cancelled = false;
+  // Fetch notifications (count + items) on mount.
+  const fetchNotifications = () => {
     fetch('/api/notifications')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { unreadCount?: number } | null) => {
-        if (!cancelled && data && typeof data.unreadCount === 'number') {
+      .then((data: NotificationsResponse | null) => {
+        if (data) {
           setUnread(data.unreadCount);
+          setNotifications(data.items ?? []);
         }
       })
-      .catch(() => {
-        // silently ignore
-      });
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    fetchNotifications();
   }, []);
+
+  // Mark all as read and refresh count when the bell panel opens.
+  const handleBellOpen = async () => {
+    setBellOpen((v) => !v);
+    setMenuOpen(false);
+    if (!bellOpen && unread > 0) {
+      try {
+        await fetch('/api/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+        setUnread(0);
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Close bell when clicking outside.
+  useEffect(() => {
+    if (!bellOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
+        setBellOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [bellOpen]);
 
   // Close any open menus when the route changes.
   useEffect(() => {
     setMenuOpen(false);
     setDrawerOpen(false);
+    setBellOpen(false);
   }, [pathname]);
 
   const isActive = (href: string) =>
@@ -148,21 +190,64 @@ export function SiteHeader({
         <div className="flex shrink-0 items-center gap-2">
 
           {/* Notification bell */}
-          <button
-            type="button"
-            title="Notifications"
-            aria-label="Notifications"
-            className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:border-[rgb(var(--accent-rgb)/0.5)] hover:text-[color:var(--accent)]"
-          >
-            <Bell size={16} />
-            {unread > 0 && (
-              <span className="absolute -right-1.5 -top-1.5">
-                <Badge variant="gold" className="px-1.5 py-0 text-[10px] leading-4">
-                  {unread > 9 ? '9+' : unread}
-                </Badge>
-              </span>
-            )}
-          </button>
+          <div className="relative" ref={bellRef}>
+            <button
+              type="button"
+              title="Notifications"
+              aria-label="Notifications"
+              onClick={handleBellOpen}
+              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)] transition hover:border-[rgb(var(--accent-rgb)/0.5)] hover:text-[color:var(--accent)]"
+            >
+              <Bell size={16} />
+              {unread > 0 && (
+                <span className="absolute -right-1.5 -top-1.5">
+                  <Badge variant="gold" className="px-1.5 py-0 text-[10px] leading-4">
+                    {unread > 9 ? '9+' : unread}
+                  </Badge>
+                </span>
+              )}
+            </button>
+
+            <AnimatePresence>
+              {bellOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] p-1.5 shadow-xl"
+                >
+                  <p className="px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-[color:var(--text-muted)]">
+                    Notifications
+                  </p>
+                  {notifications.length === 0 ? (
+                    <p className="px-3 py-4 text-center text-sm text-[color:var(--text-muted)]">
+                      No notifications yet.
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 overflow-y-auto">
+                      {notifications.map((n) => (
+                        <li
+                          key={n.id}
+                          className={clsx(
+                            'rounded-xl px-3 py-2.5 text-sm',
+                            n.read
+                              ? 'text-[color:var(--text-muted)]'
+                              : 'font-medium text-[color:var(--text)]',
+                          )}
+                        >
+                          {n.message}
+                          <span className="mt-0.5 block text-[10px] text-[color:var(--text-muted)]">
+                            {new Date(n.createdAt).toLocaleString()}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           {/* Gold balance chip */}
           <div className="hidden items-center gap-2 rounded-full border border-[rgb(var(--accent-rgb)/0.3)] bg-[rgb(var(--accent-rgb)/0.08)] px-3 py-1.5 sm:flex">
@@ -254,6 +339,8 @@ export function SiteHeader({
         onClose={() => setDrawerOpen(false)}
         nav={NAV_ITEMS.map(({ href, label, Icon }) => ({ href, label, icon: Icon }))}
         isAdmin={isAdmin}
+        balance={balance}
+        username={username}
       />
     </header>
   );

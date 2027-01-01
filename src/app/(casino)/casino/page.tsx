@@ -36,7 +36,7 @@ export default async function CasinoLobbyPage() {
   return (
     <div className="space-y-10">
       {/* ── Hero strip ── */}
-      <div className="relative overflow-hidden rounded-3xl border border-[rgb(var(--accent-rgb)/0.25)] bg-gradient-to-br from-[rgb(var(--accent-rgb)/0.1)] via-transparent to-[rgb(var(--accent-secondary-rgb)/0.06)] p-8">
+      <div className="relative overflow-hidden rounded-3xl border border-[rgb(var(--accent-rgb)/0.25)] bg-gradient-to-br from-[rgb(var(--accent-rgb)/0.1)] via-transparent to-[rgb(var(--accent-secondary-rgb)/0.06)] p-5 sm:p-8">
         {/* decorative orbs */}
         <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[rgb(var(--accent-rgb)/0.1)] blur-3xl" />
         <div className="pointer-events-none absolute -bottom-10 left-10 h-48 w-48 rounded-full bg-[rgb(var(--accent-secondary-rgb)/0.08)] blur-2xl" />
@@ -45,7 +45,7 @@ export default async function CasinoLobbyPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.4em] text-[color:var(--text-muted)]">
             Welcome back, {username}
           </p>
-          <h1 className="mt-1 text-4xl font-extrabold tracking-tight text-gradient-gold">
+          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-gradient-gold sm:text-4xl">
             Casino Lobby
           </h1>
           <p className="mt-2 max-w-md text-sm text-[color:var(--text-muted)]">
@@ -55,7 +55,7 @@ export default async function CasinoLobbyPage() {
       </div>
 
       {/* ── Player stats ── */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat icon={<Coins size={18} />} label="Gold balance" value={(balance?.balance ?? 0).toLocaleString('en-US')} />
         <Stat icon={<Dices size={18} />} label="Games played" value={(profile?.gamesPlayed ?? 0).toLocaleString('en-US')} />
         <Stat icon={<TrendingUp size={18} />} label="Total won" value={(profile?.totalWon ?? 0).toLocaleString('en-US')} />

@@ -5,13 +5,15 @@ import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import clsx from 'clsx';
 
-import { DollarSign, Gift, Receipt, ShieldCheck, User, Trophy, X } from '@/components/ui/Icons';
+import { DollarSign, Gift, Receipt, ShieldCheck, User, Trophy, X, Coins } from '@/components/ui/Icons';
 
 interface MobileDrawerProps {
   open: boolean;
   onClose: () => void;
   nav: Array<{ href: string; label: string; icon: React.ComponentType<{ size?: number }> }>;
   isAdmin?: boolean;
+  balance?: number;
+  username?: string;
 }
 
 interface NavRow {
@@ -29,7 +31,7 @@ const EXTRA_LINKS: NavRow[] = [
   { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
 ];
 
-export function MobileDrawer({ open, onClose, nav, isAdmin = false }: MobileDrawerProps) {
+export function MobileDrawer({ open, onClose, nav, isAdmin = false, balance, username }: MobileDrawerProps) {
   const pathname = usePathname();
 
   const isActive = (href: string) =>
@@ -76,6 +78,19 @@ export function MobileDrawer({ open, onClose, nav, isAdmin = false }: MobileDraw
                 <X size={16} />
               </button>
             </div>
+
+            {/* Balance chip for mobile */}
+            {balance !== undefined && (
+              <div className="mx-3 mt-3 flex items-center gap-2 rounded-xl border border-[rgb(var(--accent-rgb)/0.3)] bg-[rgb(var(--accent-rgb)/0.08)] px-4 py-3">
+                <Coins size={14} className="text-[color:var(--accent)]" />
+                <span className="text-xs font-semibold uppercase tracking-widest text-[color:var(--text-muted)]">
+                  Gold
+                </span>
+                <span className="ml-auto text-sm font-bold tabular-nums text-[color:var(--accent)]">
+                  {balance.toLocaleString('en-US')}
+                </span>
+              </div>
+            )}
 
             <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
               {rows.map(({ href, label, Icon }) => (
