@@ -3,20 +3,53 @@
 @tailwind utilities;
 
 @layer base {
+  /* Obsidian Reserve fallback tokens — replaced at runtime by ThemeProvider. */
+  :root {
+    --bg: #0D100F;
+    --bg-secondary: #141A17;
+    --surface: #1A211D;
+    --accent: #D6B66E;
+    --accent-secondary: #176B50;
+    --text: #F1EEE5;
+    --text-muted: #A2AAA3;
+    --border: #2A332E;
+
+    --bg-rgb: 13 16 15;
+    --bg-secondary-rgb: 20 26 23;
+    --surface-rgb: 26 33 29;
+    --accent-rgb: 214 182 110;
+    --accent-secondary-rgb: 23 107 80;
+    --text-rgb: 241 238 229;
+    --text-muted-rgb: 162 170 163;
+    --border-rgb: 42 51 46;
+
+    --danger: #e5484d;
+    --danger-rgb: 229 72 77;
+    --success: #2e9e6b;
+    --success-rgb: 46 158 107;
+    --warning: #d9a13b;
+    --warning-rgb: 217 161 59;
+    --info: #5b8fd9;
+    --info-rgb: 91 143 217;
+
+    --felt-1: #0d3b2a;
+    --felt-2: #072217;
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: #c9a84c33 transparent;
+    scrollbar-color: rgb(var(--accent-rgb) / 0.25) transparent;
   }
   *::-webkit-scrollbar { width: 6px; height: 6px; }
   *::-webkit-scrollbar-track { background: transparent; }
-  *::-webkit-scrollbar-thumb { background: #c9a84c44; border-radius: 99px; }
+  *::-webkit-scrollbar-thumb { background: rgb(var(--accent-rgb) / 0.3); border-radius: 99px; }
 
   body {
-    background-color: #07070d;
+    background-color: var(--bg);
     background-image:
-      radial-gradient(ellipse 100% 60% at 50% -5%, rgba(201,168,76,0.10) 0%, transparent 70%),
-      radial-gradient(ellipse 60% 40% at 80% 80%, rgba(16,185,129,0.04) 0%, transparent 60%);
-    color: #e5e5e5;
+      radial-gradient(ellipse 100% 60% at 50% -5%, rgb(var(--accent-rgb) / 0.10) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 40% at 80% 80%, rgb(var(--accent-secondary-rgb) / 0.05) 0%, transparent 60%);
+    color: var(--text);
     min-height: 100dvh;
   }
 }
@@ -24,36 +57,39 @@
 @layer components {
   /* ── Core panels ── */
   .glass-panel {
-    @apply rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-xl;
+    @apply rounded-2xl border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.35)] backdrop-blur-xl;
   }
   .glass-panel-gold {
-    @apply rounded-2xl border border-gold/20 bg-gold/[0.04] backdrop-blur-xl;
+    @apply rounded-2xl border-[rgb(var(--accent-rgb)/0.25)] bg-[rgb(var(--accent-rgb)/0.05)] backdrop-blur-xl;
   }
 
   /* ── Glow utilities ── */
   .glow-gold {
-    box-shadow: 0 0 24px -4px rgba(201,168,76,0.35), 0 0 8px -2px rgba(201,168,76,0.2);
+    box-shadow: 0 0 24px -4px rgb(var(--accent-rgb) / 0.35), 0 0 8px -2px rgb(var(--accent-rgb) / 0.2);
   }
   .glow-emerald {
-    box-shadow: 0 0 24px -4px rgba(16,185,129,0.35), 0 0 8px -2px rgba(16,185,129,0.2);
+    box-shadow: 0 0 24px -4px rgb(var(--accent-secondary-rgb) / 0.35), 0 0 8px -2px rgb(var(--accent-secondary-rgb) / 0.2);
   }
   .glow-red {
-    box-shadow: 0 0 24px -4px rgba(239,68,68,0.35);
+    box-shadow: 0 0 24px -4px rgb(var(--danger-rgb) / 0.35);
   }
 
   /* ── Text gradient ── */
   .text-gradient-gold {
-    @apply bg-gradient-to-r from-gold to-gold-light bg-clip-text text-transparent;
+    background-image: linear-gradient(to right, var(--accent), rgb(var(--accent-rgb) / 0.65));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
 
   /* ── Slot reel window ── */
   .reel-window {
     background: linear-gradient(180deg,
       rgba(0,0,0,0.9) 0%,
-      rgba(7,7,13,0.4) 15%,
-      rgba(7,7,13,0.0) 35%,
-      rgba(7,7,13,0.0) 65%,
-      rgba(7,7,13,0.4) 85%,
+      rgb(var(--bg-rgb) / 0.4) 15%,
+      rgb(var(--bg-rgb) / 0.0) 35%,
+      rgb(var(--bg-rgb) / 0.0) 65%,
+      rgb(var(--bg-rgb) / 0.4) 85%,
       rgba(0,0,0,0.9) 100%
     );
     pointer-events: none;
@@ -61,19 +97,19 @@
 
   /* ── Chip button ── */
   .chip-btn {
-    @apply relative rounded-full border-2 border-gold/50 bg-gradient-to-b from-gold/30 to-gold/10 px-4 py-1.5 text-sm font-bold text-gold shadow-md transition-all hover:border-gold hover:from-gold/40 hover:shadow-gold/20 active:scale-95 disabled:opacity-30;
+    @apply relative rounded-full border-2 border-[rgb(var(--accent-rgb)/0.5)] bg-gradient-to-b from-[rgb(var(--accent-rgb)/0.3)] to-[rgb(var(--accent-rgb)/0.1)] px-4 py-1.5 text-sm font-bold text-[color:var(--accent)] shadow-md transition-all hover:border-[color:var(--accent)] hover:from-[rgb(var(--accent-rgb)/0.4)] hover:shadow-[rgb(var(--accent-rgb)/0.2)] active:scale-95 disabled:opacity-30;
   }
   .chip-btn.active {
-    @apply border-gold bg-gradient-to-b from-gold to-gold/70 text-background shadow-gold/30 glow-gold;
+    @apply border-[color:var(--accent)] bg-gradient-to-b from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.7)] text-[color:var(--bg)] shadow-[rgb(var(--accent-rgb)/0.3)] glow-gold;
   }
 
   /* ── Card suit colors ── */
   .card-red { @apply text-red-400; }
-  .card-black { @apply text-white; }
+  .card-black { @apply text-[color:var(--text)]; }
 
   /* ── Shimmer loader ── */
   .shimmer {
-    background: linear-gradient(90deg, transparent 0%, rgba(201,168,76,0.08) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgb(var(--accent-rgb) / 0.08) 50%, transparent 100%);
     background-size: 200% 100%;
     animation: shimmer 1.8s infinite;
   }
@@ -90,7 +126,7 @@
   }
   .pulse-ring::before {
     content: '';
-    @apply absolute inset-0 rounded-full border-2 border-emerald;
+    @apply absolute inset-0 rounded-full border-2 border-[color:var(--accent-secondary)];
     animation: pulse-ring 1.4s ease-out infinite;
   }
 }

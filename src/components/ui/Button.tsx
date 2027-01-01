@@ -2,22 +2,32 @@ import clsx from 'clsx';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
   children: ReactNode;
 };
 
 const VARIANTS: Record<NonNullable<ButtonProps['variant']>, string> = {
   primary:
-    'bg-gradient-to-b from-gold-light to-gold text-black font-semibold hover:brightness-110 disabled:opacity-50',
+    'bg-[color:var(--accent)] text-[color:var(--bg)] font-semibold hover:brightness-110',
   secondary:
-    'border border-white/15 bg-white/5 text-neutral-200 hover:border-gold/50 hover:text-gold-light',
+    'border border-[color:var(--accent)] bg-[color:var(--surface)] text-[color:var(--text)] font-medium hover:border-[rgb(var(--accent-rgb)/0.7)] hover:text-[color:var(--accent)]',
+  ghost:
+    'text-[color:var(--accent)] font-medium hover:bg-[rgb(var(--accent-rgb)/0.08)]',
   danger:
-    'border border-red-500/40 bg-red-500/10 text-red-300 hover:border-red-400',
+    'bg-[color:var(--danger)] text-white font-semibold hover:brightness-110',
+};
+
+const SIZES: Record<NonNullable<ButtonProps['size']>, string> = {
+  sm: 'px-3 py-1.5 text-xs',
+  md: 'px-5 py-2.5 text-sm',
+  lg: 'px-7 py-3.5 text-base',
 };
 
 export function Button({
   variant = 'primary',
+  size = 'md',
   loading = false,
   className,
   children,
@@ -27,14 +37,27 @@ export function Button({
   return (
     <button
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm tracking-wide transition disabled:cursor-not-allowed',
+        'group relative inline-flex items-center justify-center gap-2 overflow-hidden rounded-xl tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50',
+        SIZES[size],
         VARIANTS[variant],
         className,
       )}
       disabled={disabled || loading}
       {...props}
     >
-      {loading ? <span className="animate-pulse">Working…</span> : children}
+      {variant === 'primary' && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
+        />
+      )}
+      {loading && (
+        <span
+          aria-hidden
+          className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent"
+        />
+      )}
+      <span className="relative inline-flex items-center gap-2">{children}</span>
     </button>
   );
 }

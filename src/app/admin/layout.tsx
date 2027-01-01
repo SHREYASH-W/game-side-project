@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 
 const NAV_LINKS = [
   { href: '/admin', label: 'Overview', exact: true },
@@ -26,11 +27,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (!user || user.role !== 'ADMIN') redirect('/casino');
 
   return (
-    <div className="flex min-h-screen" style={{ background: '#0a0a0f' }}>
+    <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
       {/* Sidebar */}
-      <aside className="w-56 shrink-0 border-r border-white/10 flex flex-col">
-        <div className="px-6 py-5 border-b border-white/10">
-          <span className="text-lg font-bold tracking-widest" style={{ color: '#c9a84c' }}>
+      <aside className="w-56 shrink-0 border-r border-[color:var(--border)] flex flex-col" style={{ background: 'var(--bg-secondary)' }}>
+        <div className="px-6 py-5 border-b border-[color:var(--border)]">
+          <span className="text-lg font-bold tracking-widest" style={{ color: 'var(--accent)' }}>
             ADMIN
           </span>
         </div>
@@ -39,16 +40,16 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link
               key={link.href}
               href={link.href}
-              className="flex items-center px-6 py-3 text-sm font-medium text-white/70 hover:text-white hover:bg-white/5 transition-colors"
+              className="flex items-center px-6 py-3 text-sm font-medium text-[color:var(--text-muted)] hover:text-[color:var(--text)] hover:bg-[rgb(var(--surface-rgb)/0.6)] transition-colors"
             >
               {link.label}
             </Link>
           ))}
         </nav>
-        <div className="px-6 py-4 border-t border-white/10">
+        <div className="px-6 py-4 border-t border-[color:var(--border)]">
           <Link
             href="/casino"
-            className="text-xs text-white/40 hover:text-white/70 transition-colors"
+            className="text-xs text-[color:var(--text-muted)] hover:text-[color:var(--text)] transition-colors"
           >
             ← Back to Casino
           </Link>
@@ -58,19 +59,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {/* Main area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 border-b border-white/10 bg-black/40 backdrop-blur-xl px-6 py-3 flex items-center justify-between">
-          <span className="text-sm font-bold tracking-widest" style={{ color: '#c9a84c' }}>
+        <header className="sticky top-0 z-30 border-b border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.7)] backdrop-blur-xl px-6 py-3 flex items-center justify-between">
+          <span className="text-sm font-bold tracking-widest" style={{ color: 'var(--accent)' }}>
             PARLAMENTUM CASINO
           </span>
-          <span className="text-sm text-white/50">
+          <span className="text-sm text-[color:var(--text-muted)]">
             Signed in as{' '}
-            <span className="font-semibold" style={{ color: '#c9a84c' }}>
+            <span className="font-semibold" style={{ color: 'var(--accent)' }}>
               {user.username}
             </span>
           </span>
         </header>
 
         <main className="flex-1 p-8 overflow-auto">{children}</main>
+        <ThemeSwitcher />
       </div>
     </div>
   );
