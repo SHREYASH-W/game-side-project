@@ -10,7 +10,6 @@ import {
   diceConfigSchema,
   coinflipConfigSchema,
   pokerConfigSchema,
-  horseRacingConfigSchema,
   predictionConfigSchema,
   crashConfigSchema,
   type SlotsConfig,
@@ -220,13 +219,6 @@ const pokerEngine = {
   },
 };
 
-const horseRacingEngine = {
-  /** Pari-mutuel RTP after the published commission, before integer rounding. */
-  theoreticalRTP(commissionRate: number): number {
-    return 1 - commissionRate;
-  },
-};
-
 const predictionEngine = {
   /** Fee-adjusted notional RTP for a fully collateralized share trade. */
   theoreticalRTP(tradingFeeRate: number): number {
@@ -252,7 +244,6 @@ export const HouseEdgeEngine = {
   blackjack: blackjackEngine,
   slots: slotsEngine,
   poker: pokerEngine,
-  horseRacing: horseRacingEngine,
   prediction: predictionEngine,
   crash: crashEngine,
 } as const;
@@ -301,11 +292,6 @@ export function calculateTheoreticalRTP(gameSlug: string, config: unknown): numb
     case 'poker': {
       const parsed = pokerConfigSchema.parse(config ?? {});
       return HouseEdgeEngine.poker.theoreticalRTP(parsed.rakePercent);
-    }
-
-    case 'horse-racing': {
-      const parsed = horseRacingConfigSchema.parse(config ?? {});
-      return HouseEdgeEngine.horseRacing.theoreticalRTP(parsed.commissionRate);
     }
 
     case 'prediction': {

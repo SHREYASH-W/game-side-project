@@ -24,14 +24,12 @@ export default async function CasinoLobbyPage() {
     dice:      'Roll the dice and bet over or under your target.',
     coinflip:  'Call heads or tails and double up. 50/50 odds.',
     poker:     'Multiplayer Texas Hold\'em. Up to 6 players per table.',
-    'horse-racing': 'Back your pick across win, place, show, and exacta pools on a provably fair race.',
     prediction: 'Trade fully collateralized positions on verifiable Parlamentum events.',
     crash: 'Ride the rising multiplier and cash out before the plane comes down.',
   };
 
   const GAME_ICONS: Record<string, string> = {
-    roulette: '🎡', blackjack: '🃏', slots: '🎰', dice: '🎲', coinflip: '🪙', poker: '♠️',
-    'horse-racing': '🏇', prediction: '📈', crash: '✈️',
+    roulette: '🎡', blackjack: '🃏', slots: '🎰', dice: '🎲', coinflip: '🪙', poker: '♠️', prediction: '📈', crash: '✈️',
   };
 
   const enabledCount = games.filter((g) => g.isEnabled).length;

@@ -52,11 +52,6 @@ const SLUG_STYLE: Record<string, { shape: string; iconBg: string; wash: string }
     iconBg: 'linear-gradient(200deg, rgb(var(--accent-rgb)/0.3), rgb(var(--accent-secondary-rgb)/0.24))',
     wash: 'linear-gradient(300deg, rgb(var(--accent-secondary-rgb)/0.24), rgb(var(--accent-rgb)/0.14) 55%, transparent)',
   },
-  'horse-racing': {
-    shape: 'rounded-t-[2rem] rounded-b-xl',
-    iconBg: 'linear-gradient(150deg, rgb(var(--accent-rgb)/0.3), rgb(var(--accent-secondary-rgb)/0.28))',
-    wash: 'linear-gradient(145deg, rgb(var(--accent-secondary-rgb)/0.26), rgb(var(--accent-rgb)/0.16) 58%, transparent)',
-  },
   prediction: {
     shape: 'rounded-2xl ring-1 ring-[rgb(var(--accent-secondary-rgb)/0.4)]',
     iconBg: 'linear-gradient(145deg, rgb(var(--accent-secondary-rgb)/0.34), rgb(var(--accent-rgb)/0.16))',

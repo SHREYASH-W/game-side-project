@@ -54,7 +54,6 @@ model User {
   adminWithdrawalRequests WithdrawalRequest[]      @relation("WithdrawalRequestAdmin")
   passwordResetTokens   PasswordResetToken[]      @relation("PasswordResetTokenUser")
   gameConfigsUpdated    GameConfig[]              @relation("GameConfigAdmin")
-  horseRaceBets         HorseRaceBet[]
   crashBets             CrashBet[]
   predictionMarketsCreated PredictionMarket[] @relation("PredictionMarketCreator")
   predictionMarketsResolved PredictionMarket[] @relation("PredictionMarketResolver")
@@ -210,45 +209,6 @@ model Bet {
 
   @@index([userId, createdAt])
   @@index([sessionId])
-}
-
-model HorseRace {
-  id               String   @id
-  status           String   @default("BETTING")
-  bettingEndsAt    DateTime
-  raceEndsAt       DateTime
-  startedAt        DateTime?
-  finishedAt       DateTime?
-  serverSeed       String
-  seedHash         String
-  horses           Json
-  result           Json?
-  carryoverPools   Json     @default("{}")
-  rolloverPools    Json     @default("{}")
-  commissionRate   Float    @default(0.04)
-  createdAt        DateTime @default(now())
-  bets             HorseRaceBet[]
-
-  @@index([status, createdAt])
-  @@index([createdAt])
-}
-
-model HorseRaceBet {
-  id             String   @id @default(cuid())
-  raceId         String
-  userId         String
-  betType        String
-  selection      Json
-  amount         Int
-  payout         Int      @default(0)
-  idempotencyKey String   @unique
-  createdAt      DateTime @default(now())
-
-  race HorseRace @relation(fields: [raceId], references: [id], onDelete: Restrict)
-  user User      @relation(fields: [userId], references: [id], onDelete: Restrict)
-
-  @@index([raceId, betType])
-  @@index([userId, createdAt])
 }
 
 model CrashRound {

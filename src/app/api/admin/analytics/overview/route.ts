@@ -22,7 +22,7 @@ export async function GET() {
     reason: { not: { startsWith: 'poker' } },
   };
 
-  const [wageredAgg, paidOutAgg, compsAgg, sessions, pokerSessions, horseBets, crashBets, predictionMetrics, predictionTradeCount, outstandingEscrow, availableBankroll] = await Promise.all([
+  const [wageredAgg, paidOutAgg, compsAgg, sessions, pokerSessions, crashBets, predictionMetrics, predictionTradeCount, outstandingEscrow, availableBankroll] = await Promise.all([
     prisma.creditTransaction.aggregate({
       _sum: { amount: true },
       where: { ...houseLedgerWhere, type: 'BET' },
@@ -45,7 +45,6 @@ export async function GET() {
       where: { gameSlug: 'poker' },
       select: { outcome: true },
     }),
-    prisma.horseRaceBet.findMany({ select: { amount: true, payout: true } }),
     prisma.crashBet.findMany({ select: { amount: true, payout: true } }),
     prisma.predictionMarket.aggregate({
       _sum: { volume: true, feeCollected: true, collateral: true },
@@ -75,15 +74,6 @@ export async function GET() {
     }
   }
 
-  if (horseBets.length > 0) {
-    const horseStats = perGameMap['horse-racing'] ?? { wagered: 0, paidOut: 0, rounds: 0 };
-    for (const bet of horseBets) {
-      horseStats.wagered += bet.amount;
-      horseStats.paidOut += bet.payout;
-      horseStats.rounds += 1;
-    }
-    perGameMap['horse-racing'] = horseStats;
-  }
   if (crashBets.length > 0) {
     const crashStats = perGameMap.crash ?? { wagered: 0, paidOut: 0, rounds: 0 };
     for (const bet of crashBets) {

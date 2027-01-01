@@ -5,13 +5,12 @@ export const DEFAULT_CASINO_RESERVE = 1_000_000;
 export const DEFAULT_MAX_PAYOUT_EXPOSURE = 100000;
 
 /**
- * Player-funded pools. Poker pots and pari-mutuel horse pools are funded by
- * already-debited player stakes, so they create no unfunded house payout
- * exposure and are excluded from the shared payout-exposure cap (balance
- * checks still apply). Poker's held buy-ins are separately excluded from
- * bankroll profit; horse-racing wagers continue through the standard ledger.
+ * Player-funded pools. Poker pots are funded by already-debited player stakes,
+ * so they create no unfunded house payout exposure and are excluded from the
+ * shared payout-exposure cap (balance checks still apply). Poker's held
+ * buy-ins are separately excluded from bankroll profit.
  */
-export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker', 'horse-racing']);
+export const PLAYER_VS_PLAYER_SLUGS = new Set(['poker']);
 
 export type BetRejectionCode = 'bet_too_large' | 'insufficient_funds' | 'bet_exposure';
 
@@ -191,15 +190,14 @@ export const RiskEngine = {
    */
   async getOutstandingEscrow(): Promise<{
     blackjack: number;
-    horseRacing: number;
     crash: number;
     predictionCollateral: number;
     predictionOrders: number;
     poker: number;
     total: number;
-    unsettledWagers: { blackjack: number; horseRacing: number; crash: number; prediction: number };
+    unsettledWagers: { blackjack: number; crash: number; prediction: number };
   }> {
-    const [blackjack, blackjackBets, crash, crashBets, races, predictionMarkets, predictionOrders, pokerTables] = await Promise.all([
+    const [blackjack, blackjackBets, crash, crashBets, predictionMarkets, predictionOrders, pokerTables] = await Promise.all([
       RiskEngine.getExposure('blackjack'),
       prisma.bet.aggregate({
         where: { session: { endedAt: null, gameSlug: 'blackjack' } },
@@ -209,10 +207,6 @@ export const RiskEngine = {
       prisma.crashBet.aggregate({
         where: { status: 'ACTIVE', round: { status: { in: ['BETTING', 'RUNNING'] } } },
         _sum: { amount: true },
-      }),
-      prisma.horseRace.findMany({
-        where: { status: { in: ['BETTING', 'RUNNING'] } },
-        select: { carryoverPools: true, bets: { select: { amount: true } } },
       }),
       prisma.predictionMarket.aggregate({
         where: { status: { in: ['OPEN', 'CLOSED', 'RESOLVING', 'DISPUTED'] } },
@@ -224,14 +218,6 @@ export const RiskEngine = {
       }),
       prisma.pokerTable.findMany({ select: { state: true } }),
     ]);
-
-    const horseRacing = races.reduce((total, race) => {
-      const carryovers = race.carryoverPools && typeof race.carryoverPools === 'object'
-        ? race.carryoverPools as Record<string, unknown>
-        : {};
-      const carryover = Object.values(carryovers).reduce<number>((sum, amount) => sum + readNumberSetting(amount, 0), 0);
-      return total + carryover + race.bets.reduce((sum, bet) => sum + bet.amount, 0);
-    }, 0);
 
     const poker = pokerTables.reduce((total, table) => {
       const state = table.state as Record<string, unknown>;
@@ -248,18 +234,16 @@ export const RiskEngine = {
     const predictionOrderReserve = predictionOrders._sum.reservedGold ?? 0;
     const unsettledWagers = {
       blackjack: blackjackBets._sum.amount ?? 0,
-      horseRacing,
       crash: crashBets._sum.amount ?? 0,
       prediction: predictionCollateral + predictionOrderReserve,
     };
     return {
       blackjack,
-      horseRacing,
       crash,
       predictionCollateral,
       predictionOrders: predictionOrderReserve,
       poker,
-      total: blackjack + horseRacing + crash + predictionCollateral + predictionOrderReserve + poker,
+      total: blackjack + crash + predictionCollateral + predictionOrderReserve + poker,
       unsettledWagers,
     };
   },

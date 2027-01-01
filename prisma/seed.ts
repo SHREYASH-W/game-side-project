@@ -131,15 +131,6 @@ const GAME_CONFIGS = [
     },
   },
   {
-    gameSlug: 'horse-racing',
-    name: 'Horse Racing',
-    entryFee: 0,
-    minBet: 10,
-    maxBet: 1000,
-    payoutMultiplier: 2,
-    customConfig: { bettingSeconds: 30, raceSeconds: 14, horseCount: 6, commissionRate: 0.04, horseWeights: { 'silver-comet': 22, 'velvet-thunder': 18, 'golden-standard': 20, 'midnight-monarch': 14, 'desert-crown': 14, 'royal-tempest': 12, 'copper-comet': 10, 'imperial-star': 10, 'wild-card': 10, 'cinder-king': 10 }, maxPayoutExposure: 100000 },
-  },
-  {
     gameSlug: 'prediction',
     name: 'Prediction Exchange',
     entryFee: 0,
@@ -312,7 +303,7 @@ async function main(prisma: import('@prisma/client').PrismaClient): Promise<void
     }
   }
 
-  console.log('Seed complete: owner admin, 9 game configs, platform settings, 4 example players.');
+  console.log('Seed complete: owner admin, 8 game configs, platform settings, 4 example players.');
 }
 
 async function run(): Promise<void> {

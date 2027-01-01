@@ -58,7 +58,6 @@ describe('gameSlugFromReason', () => {
     expect(gameSlugFromReason('slots:win:jackpot')).toBe('slots');
     expect(gameSlugFromReason('blackjack:double')).toBe('blackjack');
     expect(gameSlugFromReason('dice:win')).toBe('dice');
-    expect(gameSlugFromReason('horse-racing:wager')).toBe('horse-racing');
   });
 
   it('keeps space-prefixed poker rows attributable and rejects foreign prefixes', () => {
