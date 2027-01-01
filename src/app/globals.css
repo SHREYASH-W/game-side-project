@@ -97,10 +97,10 @@
 
   /* ── Chip button ── */
   .chip-btn {
-    @apply relative rounded-full border-2 border-[rgb(var(--accent-rgb)/0.5)] bg-gradient-to-b from-[rgb(var(--accent-rgb)/0.3)] to-[rgb(var(--accent-rgb)/0.1)] px-4 py-1.5 text-sm font-bold text-[color:var(--accent)] shadow-md transition-all hover:border-[color:var(--accent)] hover:from-[rgb(var(--accent-rgb)/0.4)] hover:shadow-[rgb(var(--accent-rgb)/0.2)] active:scale-95 disabled:opacity-30;
+    @apply relative rounded-full border-2 border-[rgb(var(--accent-rgb)/0.5)] bg-gradient-to-b from-[rgb(var(--accent-rgb)/0.3)] to-[rgb(var(--accent-rgb)/0.1)] px-4 py-1.5 text-sm font-bold text-[color:var(--accent)] shadow-md transition-all hover:border-[color:var(--accent)] hover:from-[rgb(var(--accent-rgb)/0.4)] hover:shadow-[0_0_12px_-2px_rgb(var(--accent-rgb)/0.45)] active:scale-95 disabled:opacity-30;
   }
   .chip-btn.active {
-    @apply border-[color:var(--accent)] bg-gradient-to-b from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.7)] text-[color:var(--bg)] shadow-[rgb(var(--accent-rgb)/0.3)] glow-gold;
+    @apply border-[color:var(--accent)] bg-gradient-to-b from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.7)] text-[color:var(--bg)] shadow-[0_0_16px_-4px_rgb(var(--accent-rgb)/0.5)] glow-gold;
   }
 
   /* ── Card suit colors ── */

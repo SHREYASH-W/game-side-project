@@ -131,7 +131,7 @@ export function SiteHeader({
 
         {/* Logo */}
         <Link href="/casino" className="flex shrink-0 items-center gap-2.5 group">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.6)] text-[color:var(--bg)] shadow-md transition group-hover:glow-gold">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[color:var(--accent)] to-[rgb(var(--accent-rgb)/0.6)] text-[color:var(--bg)] shadow-md transition group-hover:shadow-[0_0_24px_-4px_rgb(var(--accent-rgb)/0.35)]">
             <Dices size={17} />
           </span>
           <span className="hidden text-sm font-extrabold tracking-[0.3em] text-[color:var(--accent)] sm:block">
