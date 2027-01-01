@@ -10,7 +10,7 @@ export async function GET() {
 
   const [games, balance] = await Promise.all([
     prisma.gameConfig.findMany({
-      where: { isEnabled: true },
+      where: { isEnabled: true, gameSlug: { not: 'horse-racing' } },
       orderBy: { gameSlug: 'asc' },
       select: {
         gameSlug: true,

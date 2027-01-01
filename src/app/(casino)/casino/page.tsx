@@ -9,6 +9,7 @@ export default async function CasinoLobbyPage() {
 
   const [games, balance, profile, user] = await Promise.all([
     prisma.gameConfig.findMany({
+      where: { gameSlug: { not: 'horse-racing' } },
       orderBy: { gameSlug: 'asc' },
       select: { gameSlug: true, name: true, isEnabled: true, minBet: true, maxBet: true, entryFee: true, payoutMultiplier: true },
     }),
