@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import dynamic from 'next/dynamic';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Coins, ShieldCheck, TrendingUp } from '@/components/ui/Icons';
 import { useBalance } from '@/hooks/use-balance';
 import { useAudio } from '@/components/audio/AudioProvider';
+
+const FlightlinePlane3D = dynamic(
+  () => import('@/components/games/crash/FlightlinePlane3D').then((m) => m.FlightlinePlane3D),
+  { ssr: false, loading: () => null },
+);
 
 interface CrashBet {
   id: string;
@@ -60,10 +66,6 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
   const [localNow, setLocalNow] = useState(Date.now());
   const [serverOffset, setServerOffset] = useState(0);
 
-  // Smooth visual multiplier (client-side animation only; server settles cashouts).
-  const visualMultiplierRef = useRef(1);
-  const planeRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
   const prevRoundRef = useRef<{ id: string; status: string } | null>(null);
   const tickSecondRef = useRef(-1);
 
@@ -88,34 +90,11 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
     return () => { window.clearInterval(poll); window.clearInterval(tick); };
   }, [refresh]);
 
-  // Smoothly interpolate the visual multiplier toward the server-computed value.
-  useEffect(() => {
-    const round = state?.round;
-    const serverClock = localNow + serverOffset;
-    let target = 1;
-    if (round?.status === 'CRASHED') {
-      target = round.crashPoint ?? 1;
-    } else if (round?.startedAt && round.status === 'RUNNING') {
-      const elapsed = Math.max(0, (serverClock - new Date(round.startedAt).getTime()) / 1000);
-      target = Math.min(round.maxMultiplier, Math.exp(round.growthRate * elapsed));
-    }
-
-    const step = () => {
-      visualMultiplierRef.current += (target - visualMultiplierRef.current) * 0.18;
-      if (planeRef.current) {
-        const progress = Math.min(1, Math.max(0, Math.log(Math.max(1, visualMultiplierRef.current)) / Math.log(Math.max(2, round?.maxMultiplier ?? 1000))));
-        planeRef.current.style.transform = `translateX(${28 + progress * 640}px) translateY(${235 - progress * 178}px)`;
-      }
-      rafRef.current = requestAnimationFrame(step);
-    };
-    step();
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [state?.round, localNow, serverOffset]);
-
   const round = state?.round ?? null;
   const ownBet = state?.myBet ?? null;
   const active = state?.acceptingBets && round?.status === 'BETTING';
   const isRunning = round?.status === 'RUNNING' && Boolean(round.startedAt);
+  const canCashOut = Boolean(ownBet?.status === 'ACTIVE' && isRunning);
   const serverClock = localNow + serverOffset;
   const secondsLeft = active && round
     ? Math.max(0, Math.ceil((new Date(round.bettingEndsAt).getTime() - serverClock) / 1000))
@@ -243,22 +222,26 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
                 </defs>
                 <path d={`${flightPath} L ${planeX} 270 L 28 270 Z`} fill="url(#flightline-fill)" />
                 <path d={flightPath} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
-                {/* Smooth aircraft sprite driven by requestAnimationFrame for buttery motion. */}
-                {isRunning && planeRef && (
-                  <div ref={planeRef} className="absolute top-0 left-0 pointer-events-none" style={{ position: 'absolute', transformOrigin: 'center' }}>
-                    <svg width="24" height="14" viewBox="0 0 24 14" fill="none">
-                      <path d="M 2 12 L 18 12 L 18 10 L 20 7 L 18 4 L 18 2 L 2 2 L 2 12 Z" fill="#f3e5c4" stroke="#c9b27d" strokeWidth="0.5"/>
-                      <path d="M 18 7 L 24 7 L 20 9 L 18 7 Z" fill="#f3e5c4"/>
-                      <circle cx="11" cy="7" r="1" fill="#9f7b37"/>
-                    </svg>
-                    {round.status === 'CRASHED' && (
-                      <div className="absolute -top-4 -left-2 animate-pulse rounded-full border-2 border-[#e5484d]/60 bg-[#e5484d]/10"></div>
-                    )}
-                  </div>
-                )}
               </svg>
-              <div className="absolute bottom-3 left-4 flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-wider text-white/40"><TrendingUp size={12} /> Exponential flight curve</div>
-              <div className="absolute bottom-3 right-4 text-[9px] font-mono text-white/40">max {round.maxMultiplier.toFixed(0)}×</div>
+              {round && <FlightlinePlane3D progress={flightProgress} crashed={round.status === 'CRASHED'} />}
+              {canCashOut && (
+                <>
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-28 bg-gradient-to-t from-[#090d17]/95 to-transparent" />
+                  <div className="absolute inset-x-3 bottom-3 z-30 flex justify-center">
+                    <Button
+                      onClick={cashOut}
+                      loading={busy === 'cashout'}
+                      variant="success"
+                      size="lg"
+                      className="px-6 py-3 text-sm shadow-[0_12px_34px_rgb(0_0_0/0.45)]"
+                    >
+                      Cash out · {gold(ownBet!.amount * displayMultiplier)} gold
+                    </Button>
+                  </div>
+                </>
+              )}
+              <div className={clsx('absolute bottom-3 left-4 flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-wider text-white/40', canCashOut && 'opacity-0')}><TrendingUp size={12} /> Exponential flight curve</div>
+              <div className={clsx('absolute bottom-3 right-4 text-[9px] font-mono text-white/40', canCashOut && 'opacity-0')}>max {round.maxMultiplier.toFixed(0)}×</div>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] px-4 py-3 sm:px-5"><p className="flex min-w-0 items-center gap-2 text-[10px] text-[color:var(--text-muted)]"><ShieldCheck size={14} className="shrink-0 text-[color:var(--accent)]"/><span className="truncate">SHA-256 commit · <span className="font-mono">{round.seedHash.slice(0, 18)}…</span></span></p><p className="text-[10px] text-[color:var(--text-muted)]">{(round.houseEdge * 100).toFixed(0)}% disclosed edge</p></div>
           </Card>
@@ -270,7 +253,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
             <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Stake · {gold(minBet)}–{gold(maxBet)} gold</span><div className="flex items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 focus-within:border-[rgb(var(--accent-rgb)/0.55)]"><Coins size={15} className="text-[color:var(--accent)]"/><input type="number" min={minBet} max={maxBet} step={1} value={amount} disabled={!active || Boolean(ownBet)} onChange={(event) => setAmount(event.target.value)} className="h-12 min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-[color:var(--text)] outline-none"/><button type="button" onClick={() => setAmount(String(Math.min(maxBet, balance)))} disabled={!active || Boolean(ownBet)} className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--accent)] disabled:opacity-50">Max</button></div></label>
             <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Auto cashout <span className="font-normal normal-case tracking-normal">· optional</span></span><input type="number" min="1.01" max={round.maxMultiplier} step="0.01" value={autoCashout} disabled={!active || Boolean(ownBet)} onChange={(event) => setAutoCashout(event.target.value)} placeholder="Manual cashout" className="h-12 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] focus:border-[color:var(--accent)]"/></label>
             {!ownBet ? <Button onClick={placeBet} loading={busy === 'bet'} disabled={!active || Boolean(busy)} className="w-full">{active ? 'Lock in bet' : isRunning ? 'Flight in progress' : round.status === 'CRASHED' ? 'Next round loading' : 'Betting paused'}</Button> : ownBet.status === 'ACTIVE' ? <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className="w-full">{isRunning ? `Cash out · ${gold(ownBet.amount * displayMultiplier)} gold` : 'Bet locked'}</Button> : <div className={clsx('rounded-xl border px-4 py-3 text-center text-sm font-bold', ownBet.status === 'CASHED_OUT' ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.35)] bg-[rgb(var(--danger-rgb)/0.08)] text-[color:var(--danger)]')}>{ownBet.status === 'CASHED_OUT' ? `Cashed at ${multiplierLabel(ownBet.cashoutMultiplier ?? 1)}` : 'This flight has crashed'}</div>}
-            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(ownBet.amount * displayMultiplier)} gold` : 'Stake × cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">Display multiplier is an estimate for animation only. The server checks its own clock and crash point before every payout.</p></div>
+            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(ownBet.amount * displayMultiplier)} gold` : 'Stake × cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">{ownBet?.status === 'ACTIVE' ? 'Your bet is live. Cash out at any multiplier before the flight ends.' : 'Place a bet to unlock manual cashout. The server settles every payout.'}</p></div>
             <p className="text-center text-[10px] leading-relaxed text-[color:var(--text-muted)]">Commitment is published before betting closes. The server seed is revealed after the crash for independent verification.</p>
           </Card>
 
