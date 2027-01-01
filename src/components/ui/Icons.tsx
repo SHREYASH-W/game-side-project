@@ -100,3 +100,11 @@ export const Save = (p: IconProps) => <Icon {...p}><path d="M19 21H5a2 2 0 0 1-2
 export const LogOut = (p: IconProps) => <Icon {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></Icon>;
 
 export const Info = (p: IconProps) => <Icon {...p}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></Icon>;
+
+export const Circle = (p: IconProps) => <Icon {...p}><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/></Icon>;
+
+export const Club = (p: IconProps) => <Icon {...p}><path d="M12 3a3.2 3.2 0 0 1 3.2 3.2c0 .8-.3 1.5-.8 2.1a3.2 3.2 0 1 1-1.6 5.6c.2 2 .8 3.6 2.2 5.1H9c1.4-1.5 2-3.1 2.2-5.1a3.2 3.2 0 1 1-1.6-5.6 3.2 3.2 0 0 1-.8-2.1A3.2 3.2 0 0 1 12 3Z"/></Icon>;
+
+export const Spade = (p: IconProps) => <Icon {...p}><path d="M12 2c1.6 3.2 6 4.7 6 8.7a4.4 4.4 0 0 1-6.1 4.1c.2 2.1.8 3.7 2.1 5.2H10c1.3-1.5 1.9-3.1 2.1-5.2A4.4 4.4 0 0 1 6 10.7C6 6.7 10.4 5.2 12 2Z"/></Icon>;
+
+export const Cherry = (p: IconProps) => <Icon {...p}><circle cx="8" cy="17" r="3"/><circle cx="16" cy="17" r="3"/><path d="M8 14c0-6 3-9 8-10"/><path d="M16 14c0-5-1.5-7.5-4-9"/></Icon>;

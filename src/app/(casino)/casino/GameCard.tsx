@@ -1,9 +1,10 @@
 'use client';
 
-import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { ChevronRight, Lock } from '@/components/ui/Icons';
 import clsx from 'clsx';
+
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { ChevronRight, Lock } from '@/components/ui/Icons';
 
 interface GameCardProps {
   gameSlug: string;
@@ -15,72 +16,106 @@ interface GameCardProps {
   icon: string;
 }
 
-// Unique gradient + accent per game
-const GAME_THEME: Record<string, { gradient: string; glow: string; accent: string }> = {
-  roulette:  { gradient: 'from-red-900/60 via-red-950/40 to-transparent',   glow: 'group-hover:shadow-red-500/20',   accent: 'text-red-400'   },
-  blackjack: { gradient: 'from-emerald-900/60 via-emerald-950/40 to-transparent', glow: 'group-hover:shadow-emerald/20', accent: 'text-emerald' },
-  slots:     { gradient: 'from-gold/30 via-gold/10 to-transparent',         glow: 'group-hover:shadow-gold/25',      accent: 'text-gold'      },
-  dice:      { gradient: 'from-blue-900/60 via-blue-950/40 to-transparent', glow: 'group-hover:shadow-blue-400/20',  accent: 'text-blue-400'  },
-  coinflip:  { gradient: 'from-purple-900/60 via-purple-950/40 to-transparent', glow: 'group-hover:shadow-purple-400/20', accent: 'text-purple-400' },
-  poker:     { gradient: 'from-orange-900/60 via-orange-950/40 to-transparent', glow: 'group-hover:shadow-orange-400/20', accent: 'text-orange-400' },
+/**
+ * Per-slug presentation: a distinctive icon container shape plus a unique
+ * accent/accent-secondary gradient wash. Every colour channel comes from the
+ * theme variables, so switching themes re-skins the whole grid.
+ */
+const SLUG_STYLE: Record<string, { shape: string; iconBg: string; wash: string }> = {
+  roulette: {
+    shape: 'rounded-full',
+    iconBg: 'radial-gradient(circle at 35% 30%, rgb(var(--accent-rgb)/0.35), rgb(var(--accent-secondary-rgb)/0.2))',
+    wash: 'linear-gradient(160deg, rgb(var(--accent-rgb)/0.22), rgb(var(--accent-secondary-rgb)/0.1) 55%, transparent)',
+  },
+  blackjack: {
+    shape: 'rotate-45 rounded-xl',
+    iconBg: 'linear-gradient(135deg, rgb(var(--accent-secondary-rgb)/0.35), rgb(var(--accent-rgb)/0.18))',
+    wash: 'linear-gradient(205deg, rgb(var(--accent-secondary-rgb)/0.26), rgb(var(--accent-rgb)/0.08) 60%, transparent)',
+  },
+  slots: {
+    shape: 'rounded-3xl',
+    iconBg: 'linear-gradient(180deg, rgb(var(--accent-rgb)/0.32), rgb(var(--accent-rgb)/0.1))',
+    wash: 'linear-gradient(120deg, rgb(var(--accent-rgb)/0.28), transparent 70%)',
+  },
+  dice: {
+    shape: 'rounded-xl border-2 border-dashed border-[rgb(var(--accent-rgb)/0.5)]',
+    iconBg: 'linear-gradient(45deg, rgb(var(--accent-secondary-rgb)/0.22), rgb(var(--accent-rgb)/0.14) 65%, transparent)',
+    wash: 'linear-gradient(45deg, rgb(var(--accent-secondary-rgb)/0.2), rgb(var(--accent-rgb)/0.12) 65%, transparent)',
+  },
+  coinflip: {
+    shape: 'rounded-full ring-2 ring-[rgb(var(--accent-rgb)/0.55)]',
+    iconBg: 'radial-gradient(circle at 50% 40%, rgb(var(--accent-rgb)/0.38), rgb(var(--accent-secondary-rgb)/0.14))',
+    wash: 'radial-gradient(circle at 30% 20%, rgb(var(--accent-rgb)/0.24), rgb(var(--accent-secondary-rgb)/0.1) 60%, transparent)',
+  },
+  poker: {
+    shape: 'rounded-t-full rounded-b-2xl',
+    iconBg: 'linear-gradient(200deg, rgb(var(--accent-rgb)/0.3), rgb(var(--accent-secondary-rgb)/0.24))',
+    wash: 'linear-gradient(300deg, rgb(var(--accent-secondary-rgb)/0.24), rgb(var(--accent-rgb)/0.14) 55%, transparent)',
+  },
 };
 
+const FALLBACK_STYLE = SLUG_STYLE.slots;
+
 export function GameCard({ gameSlug, name, isEnabled, minBet, maxBet, description, icon }: GameCardProps) {
-  const theme = GAME_THEME[gameSlug] ?? GAME_THEME.slots;
+  const style = SLUG_STYLE[gameSlug] ?? FALLBACK_STYLE;
 
-  const inner = (
-    <motion.div
-      whileHover={isEnabled ? { y: -6, scale: 1.015 } : {}}
-      transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-      className={clsx(
-        'group glass-panel relative overflow-hidden transition-shadow duration-300',
-        isEnabled ? `cursor-pointer hover:shadow-xl ${theme.glow}` : 'opacity-50 grayscale',
-      )}
-    >
+  const content = (
+    <>
       {/* Gradient wash */}
-      <div className={clsx('absolute inset-0 bg-gradient-to-br opacity-80', theme.gradient)} />
+      <div className="absolute inset-0" style={{ background: style.wash }} aria-hidden />
 
-      {/* Offline badge */}
-      {!isEnabled && (
-        <span className="absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-0.5 text-xs text-red-400 ring-1 ring-red-500/30">
-          <Lock size={10} /> Offline
-        </span>
-      )}
-
-      {/* Content */}
       <div className="relative p-6">
-        {/* Icon */}
-        <div className="mb-5 flex items-start justify-between">
-          <span className="flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-black/30 text-5xl shadow-inner backdrop-blur">
-            {icon}
-          </span>
-          {isEnabled && (
-            <span className={clsx('mt-1 flex h-7 w-7 items-center justify-center rounded-full bg-white/5 ring-1 ring-white/10 transition group-hover:ring-gold/40', theme.accent)}>
-              <ChevronRight size={14} />
-            </span>
+        {/* Icon container + status */}
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div
+            className={clsx(
+              'flex h-20 w-20 items-center justify-center border border-[color:var(--border)] bg-[color:var(--bg-secondary)] text-5xl shadow-inner',
+              style.shape,
+            )}
+            style={{ backgroundImage: style.iconBg }}
+          >
+            <span className={clsx(gameSlug === 'blackjack' && '-rotate-45')}>{icon}</span>
+          </div>
+
+          {isEnabled ? (
+            <Badge variant="success">
+              <span className="h-1.5 w-1.5 rounded-full bg-[color:var(--success)] animate-pulse" />
+              Live
+            </Badge>
+          ) : (
+            <Badge variant="danger">
+              <Lock size={10} />
+              Offline
+            </Badge>
           )}
         </div>
 
         {/* Name + description */}
-        <h3 className={clsx('text-lg font-bold tracking-wide', theme.accent)}>{name}</h3>
-        <p className="mt-1.5 text-sm leading-relaxed text-white/50">{description}</p>
+        <h3 className="text-lg font-bold tracking-wide text-[color:var(--text)]">{name}</h3>
+        <p className="mt-1.5 text-sm leading-relaxed text-[color:var(--text-muted)]">{description}</p>
 
         {/* Stats row */}
-        <div className="mt-5 flex items-center gap-3 border-t border-white/[0.06] pt-4 text-xs text-white/35">
-          <span>Min <span className="font-semibold text-white/60">{minBet.toLocaleString('en-US')}</span></span>
-          <span className="text-white/20">|</span>
-          <span>Max <span className="font-semibold text-white/60">{maxBet.toLocaleString('en-US')}</span></span>
+        <div className="mt-5 flex items-center gap-3 border-t border-[color:var(--border)] pt-4 text-xs text-[color:var(--text-muted)]">
+          <span>Min <span className="font-semibold text-[color:var(--text)]">{minBet.toLocaleString('en-US')}</span></span>
+          <span className="text-[color:var(--border)]">|</span>
+          <span>Max <span className="font-semibold text-[color:var(--text)]">{maxBet.toLocaleString('en-US')}</span></span>
           {isEnabled && (
-            <span className="ml-auto flex items-center gap-1 text-emerald">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald animate-pulse" />
-              Live
+            <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-full bg-[rgb(var(--accent-rgb)/0.08)] text-[color:var(--accent)] ring-1 ring-[rgb(var(--accent-rgb)/0.25)] transition group-hover:bg-[rgb(var(--accent-rgb)/0.2)]">
+              <ChevronRight size={14} />
             </span>
           )}
         </div>
       </div>
-    </motion.div>
+    </>
   );
 
-  if (!isEnabled) return inner;
-  return <Link href={`/casino/${gameSlug}`}>{inner}</Link>;
+  return (
+    <Card
+      variant="game"
+      href={isEnabled ? `/casino/${gameSlug}` : undefined}
+      className={clsx('group relative overflow-hidden', !isEnabled && 'grayscale opacity-60')}
+    >
+      {content}
+    </Card>
+  );
 }

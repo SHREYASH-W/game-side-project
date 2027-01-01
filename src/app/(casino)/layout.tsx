@@ -11,9 +11,14 @@ export default async function CasinoLayout({ children }: { children: React.React
     redirect('/login');
   }
 
-  const [user, balance] = await Promise.all([
-    prisma.user.findUnique({ where: { id: session.user.id } }),
+  const [user, balance, profile, unreadCount] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { id: true, username: true, role: true, status: true },
+    }),
     prisma.creditBalance.findUnique({ where: { userId: session.user.id } }),
+    prisma.playerProfile.findUnique({ where: { userId: session.user.id } }),
+    prisma.notification.count({ where: { userId: session.user.id, read: false } }),
   ]);
 
   if (!user) redirect('/login');
@@ -23,7 +28,13 @@ export default async function CasinoLayout({ children }: { children: React.React
 
   return (
     <div className="min-h-screen">
-      <SiteHeader balance={balance?.balance ?? 0} isAdmin={isAdmin} />
+      <SiteHeader
+        initialBalance={balance?.balance ?? 0}
+        username={user.username}
+        avatarUrl={profile?.avatar ?? null}
+        isAdmin={isAdmin}
+        initialUnread={unreadCount}
+      />
       <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
       <ThemeSwitcher visible={isAdmin} />
     </div>
