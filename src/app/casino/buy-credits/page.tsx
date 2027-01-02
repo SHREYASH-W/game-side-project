@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/Input';
 import dynamic from 'next/dynamic';
 const CashierCage3D = dynamic(
   () => import('@/components/games/cashier/CashierCage3D').then((m) => m.CashierCage3DScene),
-  { ssr: false, loading: () => <div className="h-[300px] sm:h-[420px] flex items-center justify-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] text-sm text-[color:var(--text-muted)]">Preparing the cashier cage…</div> },
+  { ssr: false, loading: () => <div className="flex h-full w-full items-center justify-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] text-sm text-[color:var(--text-muted)]">Preparing the cashier cage…</div> },
 );
 
 const MAX_BUY = 50_000;
@@ -83,7 +83,7 @@ export default function BuyCreditsPage() {
 
       {/* Cashier cage scene + balance side by side */}
       <div className="grid gap-5 sm:grid-cols-[1fr_320px] items-start">
-        <div className="h-[300px] sm:h-[460px] rounded-2xl border border-[color:var(--border)] bg-[#141018] overflow-hidden">
+        <div className="h-[320px] sm:h-[460px] rounded-2xl border border-[color:var(--border)] bg-[#0b0810] overflow-hidden">
           <CashierCage3D />
         </div>
         <Card className="p-5 sm:p-6">
