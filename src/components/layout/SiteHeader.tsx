@@ -80,7 +80,7 @@ export function SiteHeader({
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const bellRef = useRef<HTMLDivElement>(null);
 
-  // Keep the gold balance fresh without any polling inside the hook itself.
+  // Keep the credits balance fresh without any polling inside the hook itself.
   useEffect(() => {
     const id = setInterval(() => {
       void refetch();
@@ -276,11 +276,11 @@ export function SiteHeader({
             </AnimatePresence>
           </div>
 
-          {/* Gold balance chip */}
+          {/* Credits balance chip */}
           <div className="hidden items-center gap-2 rounded-full border border-[rgb(var(--accent-rgb)/0.24)] bg-[linear-gradient(110deg,rgb(var(--accent-rgb)/0.09),rgb(var(--surface-rgb)/0.72))] px-3.5 py-2 shadow-[inset_0_1px_rgb(255_255_255/0.04)] lg:flex">
             <Coins size={14} className="text-[color:var(--accent)]" />
             <span className="text-[10px] font-semibold uppercase tracking-widest text-[color:var(--text-muted)]">
-              Gold
+              Credits
             </span>
             <span
               className={clsx(

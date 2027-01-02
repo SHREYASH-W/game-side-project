@@ -7,6 +7,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import dynamic from 'next/dynamic';
+
+const CashierCage3D = dynamic(
+  () => import('@/components/games/cashier/CashierCage3D').then((m) => m.CashierCage3DScene),
+  { ssr: false, loading: () => <div className="h-[300px] sm:h-[420px] flex items-center justify-center rounded-2xl border border-[color:var(--border)] bg-[color:var(--surface)] text-sm text-[color:var(--text-muted)]">Preparing the cashier cage…</div> },
+);
 
 const MIN_WITHDRAW = 500;
 const MAX_WITHDRAW = 10_000;
@@ -77,11 +83,20 @@ export default function WithdrawPage() {
     } catch {
       setStatus('error');
       setStatusMsg('Network error. Please try again.');
+    } finally {
+      void (async () => {
+        const res = await fetch('/api/credits/balance');
+        if (res.ok) {
+          const data = await res.json();
+          setBalance(data.balance ?? null);
+          setLastWithdrawalAt(data.lastWithdrawalAt ?? null);
+        }
+      })();
     }
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-extrabold uppercase tracking-[0.2em] text-[color:var(--accent)] sm:text-3xl">
           Withdraw Credits
@@ -89,6 +104,29 @@ export default function WithdrawPage() {
         <Badge variant="gold">
           {MIN_WITHDRAW.toLocaleString('en-US')}–{MAX_WITHDRAW.toLocaleString('en-US')} credits
         </Badge>
+      </div>
+
+      {/* Cashier cage scene + balance side by side */}
+      <div className="grid gap-5 sm:grid-cols-[1fr_320px] items-start">
+        <div className="h-[300px] sm:h-[460px] rounded-2xl border border-[color:var(--border)] bg-[#141018] overflow-hidden">
+          <CashierCage3D />
+        </div>
+        <Card className="p-5 sm:p-6">
+          <div className="space-y-3">
+            <p className="mb-2 text-xs uppercase tracking-wider text-[color:var(--text-muted)]">
+              Available balance
+            </p>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl font-bold tabular-nums text-[color:var(--text)]">
+                {balance === null ? '—' : balance.toLocaleString('en-US')}
+              </span>
+              <span className="text-sm font-semibold text-[color:var(--accent)]">credits</span>
+            </div>
+            <p className="text-[10px] text-[color:var(--text-muted)]">
+              Your available credits. One withdrawal per 24 hours.
+            </p>
+          </div>
+        </Card>
       </div>
 
       <Card className="p-6">

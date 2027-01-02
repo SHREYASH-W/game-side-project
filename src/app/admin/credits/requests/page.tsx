@@ -157,7 +157,7 @@ export default function CreditRequestsPage() {
               <th className="px-4 py-3 text-left">Player</th>
               <th className="px-4 py-3 text-left">Type</th>
               <th className="px-4 py-3 text-right">Credits</th>
-              <th className="px-4 py-3 text-right">Gold</th>
+              <th className="px-4 py-3 text-right">Credits</th>
               <th className="px-4 py-3 text-left">Status</th>
               <th className="px-4 py-3 text-left">Created</th>
               <th className="px-4 py-3 text-left">Actions</th>

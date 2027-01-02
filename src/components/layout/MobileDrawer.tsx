@@ -160,7 +160,7 @@ export function MobileDrawer({
                     <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[color:var(--text-muted)]">Available balance</p>
                       <p className="mt-1 truncate text-xl font-bold tabular-nums tracking-tight text-[color:var(--text)]">
-                        {balance.toLocaleString('en-US')} <span className="text-sm font-semibold text-[color:var(--accent)]">gold</span>
+                        {balance.toLocaleString('en-US')} <span className="text-sm font-semibold text-[color:var(--accent)]">credits</span>
                       </p>
                     </div>
                   </div>
