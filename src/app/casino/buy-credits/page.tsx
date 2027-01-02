@@ -17,7 +17,6 @@ export default function BuyCreditsPage() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [statusMsg, setStatusMsg] = useState('');
 
-  const gold = Math.floor(Number(credits) / 10);
   const validCredits = Number(credits) % 10 === 0;
   const inRange = Number(credits) > 0 && Number(credits) <= MAX_BUY;
   const canSubmit = validCredits && inRange && status !== 'loading';
@@ -85,7 +84,7 @@ export default function BuyCreditsPage() {
               disabled={status === 'loading'}
             />
             <p className="mt-1 text-xs text-[color:var(--text-muted)]">
-              {validCredits ? `Cost: ${gold.toLocaleString('en-US')} gold` : 'Enter a multiple of 10 credits'}
+               {validCredits ? `Cost: ${Number(credits).toLocaleString('en-US')} credits` : 'Enter a multiple of 10 credits'}
             </p>
           </div>
 
@@ -94,7 +93,7 @@ export default function BuyCreditsPage() {
           </Button>
 
           <p className="text-xs text-[color:var(--text-muted)]">
-            10 credits = 1 gold · Max {MAX_BUY.toLocaleString('en-US')} credits ({(MAX_BUY / 10).toLocaleString('en-US')} gold)
+             Max {MAX_BUY.toLocaleString('en-US')} credits
           </p>
         </form>
       </Card>

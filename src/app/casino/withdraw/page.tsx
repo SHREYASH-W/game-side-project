@@ -29,7 +29,6 @@ export default function WithdrawPage() {
     })();
   }, []);
 
-  const gold = Math.floor(Number(credits) / 10);
   const validCredits = Number(credits) % 10 === 0;
   const inRange = Number(credits) >= MIN_WITHDRAW && Number(credits) <= MAX_WITHDRAW;
 
@@ -98,7 +97,7 @@ export default function WithdrawPage() {
             Your balance
           </p>
           <p className="text-2xl font-bold tabular-nums text-[color:var(--text)]" id="withdraw-balance">
-            {balance === null ? '—' : balance.toLocaleString('en-US')}
+             {balance === null ? '—' : `${balance.toLocaleString('en-US')} credits`}
           </p>
         </div>
 
@@ -135,9 +134,9 @@ export default function WithdrawPage() {
               disabled={status === 'loading' || inCooldown}
             />
             <p className="mt-1 text-xs text-[color:var(--text-muted)]">
-              {validCredits
-                ? `≈ ${gold.toLocaleString('en-US')} gold (10 credits = 1 gold)`
-                : 'Enter a multiple of 10 credits'}
+               {validCredits
+                 ? `≈ ${Number(credits).toLocaleString('en-US')} credits`
+                 : 'Enter a multiple of 10 credits'}
             </p>
           </div>
 
@@ -146,8 +145,8 @@ export default function WithdrawPage() {
           </Button>
 
           <p className="text-xs text-[color:var(--text-muted)]">
-            10 credits = 1 gold · Min {MIN_WITHDRAW.toLocaleString('en-US')} credits ·
-            Max {MAX_WITHDRAW.toLocaleString('en-US')} credits · 24h cooldown between withdrawals
+             Min {MIN_WITHDRAW.toLocaleString('en-US')} credits ·
+             Max {MAX_WITHDRAW.toLocaleString('en-US')} credits · 24h cooldown between withdrawals
           </p>
         </form>
       </Card>
@@ -161,7 +160,7 @@ export default function WithdrawPage() {
           How it works:
         </p>
         <ul className="list-inside list-disc space-y-1 text-sm text-[color:var(--text-muted)]">
-          <li>Submit a withdrawal request for credits you want to convert to gold.</li>
+           <li>Submit a withdrawal request for credits you want to convert.</li>
           <li>An admin is alerted and will complete the payout manually.</li>
           <li>Your credits are deducted only when the admin processes the request.</li>
           <li>One withdrawal per 24 hours (admin can override the cooldown).</li>
