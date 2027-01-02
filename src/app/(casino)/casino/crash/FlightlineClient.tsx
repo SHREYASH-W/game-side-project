@@ -12,7 +12,14 @@ import { useAudio } from '@/components/audio/AudioProvider';
 
 const Flightline3DScene = dynamic(
   () => import('@/components/games/aviator/Flightline3D').then((m) => m.Flightline3DScene),
-  { ssr: false }
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-[#071026] text-sm text-[color:var(--text-muted)]">
+        Loading Flightline...
+      </div>
+    ),
+  }
 );
 
 interface CrashBet {
@@ -52,7 +59,7 @@ interface CrashState {
 }
 
 function gold(amount: number) { return Math.max(0, Math.floor(amount)).toLocaleString('en-US'); }
-function multiplierLabel(amount: number) { return `${Math.max(1, amount).toFixed(2)}A-`; }
+function multiplierLabel(amount: number) { return `${Math.max(1, amount).toFixed(2)}x`; }
 
 export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBalance: number; minBet: number; maxBet: number }) {
   const { balance, setBalance, refetch } = useBalance(initialBalance);
@@ -147,7 +154,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
     if (stake > balance) { setError('Your available gold is too low for this bet.'); return; }
     const target = autoCashout.trim() ? Number(autoCashout) : null;
     if (target !== null && (!Number.isFinite(target) || target < 1.01 || target > round.maxMultiplier)) {
-      setError(`Auto cashout must be from 1.01A- to ${round.maxMultiplier.toFixed(2)}A-.`);
+      setError(`Auto cashout must be from 1.01x to ${round.maxMultiplier.toFixed(2)}x.`);
       return;
     }
     setBusy('bet'); setError(''); setMessage('');
@@ -179,7 +186,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
       const data = await response.json();
       if (!response.ok) throw new Error(data.message ?? 'Cashout was not accepted.');
       setBalance(data.balance);
-      setMessage(`Cashed out at ${multiplierLabel(data.multiplier)} A� ${gold(data.payout)} gold returned.`);
+      setMessage(`Cashed out at ${multiplierLabel(data.multiplier)} - ${gold(data.payout)} gold returned.`);
       playAudio('crash', 'cashout');
       await refresh();
     } catch (err) {
@@ -188,8 +195,8 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
     } finally { setBusy(null); }
   };
 
-  if (!state) return <div className="rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface)] p-8 text-sm text-[color:var(--text-muted)]">Connecting to Flightline�?�</div>;
-  if (!state.enabled || !round) return <Card className="p-8 text-center"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--accent)]">Flightline A� Crash</p><h1 className="mt-3 text-3xl font-bold text-[color:var(--text)]">The runway is closed</h1><p className="mt-2 text-sm text-[color:var(--text-muted)]">Flightline is temporarily unavailable. No wagers are being accepted.</p></Card>;
+  if (!state) return <div className="rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface)] p-8 text-sm text-[color:var(--text-muted)]">Connecting to Flightline...</div>;
+  if (!state.enabled || !round) return <Card className="p-8 text-center"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--accent)]">Flightline - Crash</p><h1 className="mt-3 text-3xl font-bold text-[color:var(--text)]">The runway is closed</h1><p className="mt-2 text-sm text-[color:var(--text-muted)]">Flightline is temporarily unavailable. No wagers are being accepted.</p></Card>;
 
   const potentialCashout = ownBet?.status === 'ACTIVE' && isRunning
     ? Math.floor(ownBet.amount * displayMultiplier)
@@ -200,7 +207,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
       <section className="relative overflow-hidden rounded-3xl border border-[rgb(var(--accent-rgb)/0.24)] bg-[radial-gradient(ellipse_at_78%_4%,rgb(var(--accent-secondary-rgb)/0.18),transparent_35%),linear-gradient(135deg,#090d18,#101629_60%,#090d12)] p-5 shadow-[0_24px_70px_rgb(0_0_0/0.28)] sm:p-8">
         <div className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-[rgb(var(--accent-rgb)/0.09)] blur-3xl" />
         <div className="relative flex flex-wrap items-end justify-between gap-5">
-          <div><p className="text-[10px] font-semibold uppercase tracking-[0.34em] text-[color:var(--accent)]">Parlamentum A� Flightline</p><h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[color:var(--text)] sm:text-4xl">Climb with <span className="text-gradient-gold">the curve.</span></h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-[color:var(--text-muted)]">Cash out while the aircraft is in flight. The crash point is committed before betting opens and generated without reference to player activity.</p></div>
+          <div><p className="text-[10px] font-semibold uppercase tracking-[0.34em] text-[color:var(--accent)]">Parlamentum - Flightline</p><h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[color:var(--text)] sm:text-4xl">Climb with <span className="text-gradient-gold">the curve.</span></h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-[color:var(--text-muted)]">Cash out while the aircraft is in flight. The crash point is committed before betting opens and generated without reference to player activity.</p></div>
           <div className="flex items-center gap-2 rounded-full border border-[rgb(var(--accent-rgb)/0.3)] bg-black/30 px-4 py-2.5 backdrop-blur-md"><Coins size={16} className="text-[color:var(--accent)]" /><span className="text-xs text-[color:var(--text-muted)]">Available</span><span className="text-sm font-bold tabular-nums text-[color:var(--text)]">{gold(balance)} gold</span></div>
         </div>
       </section>
@@ -211,7 +218,7 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(19rem,0.8fr)]">
         <div className="space-y-4">
           <Card className="overflow-hidden p-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] px-4 py-4 sm:px-5"><div><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[color:var(--text-muted)]">Round {round.id.slice(-8).toUpperCase()}</p><p className="mt-1 text-sm font-semibold text-[color:var(--text)]">Flightline A� Provably fair</p></div><span className={clsx('rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em]', active ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : isRunning ? 'border-[rgb(var(--accent-rgb)/0.35)] bg-[rgb(var(--accent-rgb)/0.08)] text-[color:var(--accent)]' : 'border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)]')}>{active ? `Boarding A� ${secondsLeft}s` : isRunning ? 'In flight' : 'Aircraft down'}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] px-4 py-4 sm:px-5"><div><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[color:var(--text-muted)]">Round {round.id.slice(-8).toUpperCase()}</p><p className="mt-1 text-sm font-semibold text-[color:var(--text)]">Flightline - Provably fair</p></div><span className={clsx('rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em]', active ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : isRunning ? 'border-[rgb(var(--accent-rgb)/0.35)] bg-[rgb(var(--accent-rgb)/0.08)] text-[color:var(--accent)]' : 'border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.6)] text-[color:var(--text-muted)]')}>{active ? `Boarding - ${secondsLeft}s` : isRunning ? 'In flight' : 'Aircraft down'}</span></div>
             <div className="relative h-[330px] sm:h-[470px] lg:h-[580px] bg-[#071026] rounded-xl border border-[color:var(--border)]/50 overflow-hidden">
               <Flightline3DScene
                 multiplier={displayMultiplier}
@@ -220,34 +227,34 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
                 crashPoint={round.status === 'CRASHED' ? round.crashPoint : null}
               />
               <div className="absolute inset-0 flex items-end justify-center pb-10 sm:pb-14 pointer-events-none">
-                <span className={clsx('font-mono text-6xl font-black tracking-tight drop-shadow-[0_0_24px_rgba(0,0,0,0.7)]', round.status === 'CRASHED' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent)]')}>
-                  {round.status === 'CRASHED' ? `${round.crashPoint?.toFixed(2)}A-` : `${displayMultiplier.toFixed(2)}A-`}
+                <span className={clsx('rounded-full border border-white/10 bg-black/50 px-6 py-2 font-mono text-5xl font-black tracking-tight backdrop-blur-sm sm:text-6xl', round.status === 'CRASHED' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent)]')}>
+                  {round.status === 'CRASHED' ? `${round.crashPoint?.toFixed(2)}x` : `${displayMultiplier.toFixed(2)}x`}
                 </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] px-4 py-3 sm:px-5"><p className="flex min-w-0 items-center gap-2 text-[10px] text-[color:var(--text-muted)]"><ShieldCheck size={14} className="shrink-0 text-[color:var(--accent)]"/><span className="truncate">SHA-256 commit A� <span className="font-mono">{round.seedHash.slice(0, 18)}�?�</span></span></p><p className="text-[10px] text-[color:var(--text-muted)]">{(round.houseEdge * 100).toFixed(0)}% disclosed edge</p></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] px-4 py-3 sm:px-5"><p className="flex min-w-0 items-center gap-2 text-[10px] text-[color:var(--text-muted)]"><ShieldCheck size={14} className="shrink-0 text-[color:var(--accent)]"/><span className="truncate">SHA-256 commit - <span className="font-mono">{round.seedHash.slice(0, 18)}...</span></span></p><p className="text-[10px] text-[color:var(--text-muted)]">{(round.houseEdge * 100).toFixed(0)}% disclosed edge</p></div>
           </Card>
-          {state.bets.length === 0 ? <Card className="p-4 sm:p-5"><p className="py-3 text-xs text-[color:var(--text-muted)]">Be first aboard when betting opens.</p></Card> : <Card className="p-4 sm:p-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold text-[color:var(--text)]">Live flight board</h2><span className="text-[10px] text-[color:var(--text-muted)]">{betCount} {betCount === 1 ? 'pilot' : 'pilots'}</span></div><div className="grid gap-2 sm:grid-cols-2">{state.bets.slice(0, 12).map((bet) => <div key={bet.id} className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.44)] px-3 py-2.5"><span className="min-w-0 truncate text-xs font-medium text-[color:var(--text)]">{bet.mine ? 'You' : bet.username}</span><span className="shrink-0 text-[10px] tabular-nums text-[color:var(--text-muted)]">{gold(bet.amount)} gold</span><span className={clsx('shrink-0 text-[10px] font-bold', bet.status === 'CASHED_OUT' ? 'text-[color:var(--success)]' : bet.status === 'LOST' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent)]')}>{bet.status === 'CASHED_OUT' ? multiplierLabel(bet.cashoutMultiplier ?? 1) : bet.status === 'LOST' ? 'Crashed' : bet.autoCashout ? `Auto ${bet.autoCashout.toFixed(2)}A-` : 'Flying'}</span></div>)}</div></Card>}
+          {state.bets.length === 0 ? <Card className="p-4 sm:p-5"><p className="py-3 text-xs text-[color:var(--text-muted)]">Be first aboard when betting opens.</p></Card> : <Card className="p-4 sm:p-5"><div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-bold text-[color:var(--text)]">Live flight board</h2><span className="text-[10px] text-[color:var(--text-muted)]">{betCount} {betCount === 1 ? 'pilot' : 'pilots'}</span></div><div className="grid gap-2 sm:grid-cols-2">{state.bets.slice(0, 12).map((bet) => <div key={bet.id} className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--border)] bg-[rgb(var(--surface-rgb)/0.44)] px-3 py-2.5"><span className="min-w-0 truncate text-xs font-medium text-[color:var(--text)]">{bet.mine ? 'You' : bet.username}</span><span className="shrink-0 text-[10px] tabular-nums text-[color:var(--text-muted)]">{gold(bet.amount)} gold</span><span className={clsx('shrink-0 text-[10px] font-bold', bet.status === 'CASHED_OUT' ? 'text-[color:var(--success)]' : bet.status === 'LOST' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent)]')}>{bet.status === 'CASHED_OUT' ? multiplierLabel(bet.cashoutMultiplier ?? 1) : bet.status === 'LOST' ? 'Crashed' : bet.autoCashout ? `Auto ${bet.autoCashout.toFixed(2)}x` : 'Flying'}</span></div>)}</div></Card>}
         </div>
 
         <aside className="space-y-4 xl:sticky xl:top-24">
           <Card className="space-y-5 p-4 sm:p-5"><div><p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[color:var(--accent)]">Flight controls</p><h2 className="mt-1 text-xl font-bold text-[color:var(--text)]">Your bet</h2></div>
-            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Stake {gold(minBet)}–{gold(maxBet)} gold</span><div className="flex items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 focus-within:border-[rgb(var(--accent-rgb)/0.55)]"><Coins size={15} className="text-[color:var(--accent)]"/><input type="number" min={minBet} max={maxBet} step={1} value={amount} disabled={!active || Boolean(ownBet)} onChange={(event) => setAmount(event.target.value)} className="h-12 min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-[color:var(--text)] outline-none"/><button type="button" onClick={() => setAmount(String(Math.min(maxBet, balance)))} disabled={!active || Boolean(ownBet)} className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--accent)] disabled:opacity-50">Max</button></div></label>
-            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Auto cashout <span className="font-normal normal-case tracking-normal">A� optional</span></span><input type="number" min="1.01" max={round.maxMultiplier} step="0.01" value={autoCashout} disabled={!active || Boolean(ownBet)} onChange={(event) => setAutoCashout(event.target.value)} placeholder="Manual cashout" className="h-12 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] focus:border-[color:var(--accent)]"/></label>
+            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Stake {gold(minBet)}-{gold(maxBet)} gold</span><div className="flex items-center gap-2 rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 focus-within:border-[rgb(var(--accent-rgb)/0.55)]"><Coins size={15} className="text-[color:var(--accent)]"/><input type="number" min={minBet} max={maxBet} step={1} value={amount} disabled={!active || Boolean(ownBet)} onChange={(event) => setAmount(event.target.value)} className="h-12 min-w-0 flex-1 bg-transparent text-sm font-semibold tabular-nums text-[color:var(--text)] outline-none"/><button type="button" onClick={() => setAmount(String(Math.min(maxBet, balance)))} disabled={!active || Boolean(ownBet)} className="text-[10px] font-bold uppercase tracking-wider text-[color:var(--accent)] disabled:opacity-50">Max</button></div></label>
+            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Auto cashout <span className="font-normal normal-case tracking-normal">- optional</span></span><input type="number" min="1.01" max={round.maxMultiplier} step="0.01" value={autoCashout} disabled={!active || Boolean(ownBet)} onChange={(event) => setAutoCashout(event.target.value)} placeholder="Manual cashout" className="h-12 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] focus:border-[color:var(--accent)]"/></label>
             {!ownBet ? <Button onClick={placeBet} loading={busy === 'bet'} disabled={!active || Boolean(busy)} className="w-full">{active ? 'Lock in bet' : isRunning ? 'Flight in progress' : round.status === 'CRASHED' ? 'Next round loading' : 'Betting paused'}</Button> : ownBet.status === 'ACTIVE' ? (
               <div className="space-y-3">
-                <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className="w-full text-lg">{isRunning ? `Cash out now A� ${gold(potentialCashout)} gold` : 'Bet locked'}</Button>
-                <p className="text-[10px] leading-relaxed text-center text-[color:var(--text-muted)]">Cashing out locks in the current multiplier. Wait too long and the aircraft crashes�?�</p>
+                <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className="w-full text-lg">{isRunning ? `Cash out now - ${gold(potentialCashout)} gold` : 'Bet locked'}</Button>
+                <p className="text-[10px] leading-relaxed text-center text-[color:var(--text-muted)]">Cashing out locks in the current multiplier. Wait too long and the aircraft crashes.</p>
               </div>
             ) : <div className={clsx('rounded-xl border px-4 py-3 text-center text-sm font-bold', ownBet.status === 'CASHED_OUT' ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.35)] bg-[rgb(var(--danger-rgb)/0.08)] text-[color:var(--danger)]')}>{ownBet.status === 'CASHED_OUT' ? `Cashed at ${multiplierLabel(ownBet.cashoutMultiplier ?? 1)}` : 'This flight has crashed'}</div>}
-            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(potentialCashout)} gold` : 'Stake A- cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">Display multiplier is an estimate for animation only. The server checks its own clock and crash point before every payout.</p></div>
+            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(potentialCashout)} gold` : 'Stake x cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">Display multiplier is an estimate for animation only. The server checks its own clock and crash point before every payout.</p></div>
             <p className="text-center text-[10px] leading-relaxed text-[color:var(--text-muted)]">Commitment is published before betting closes. The server seed is revealed after the crash for independent verification.</p>
           </Card>
 
-          <Card className="p-4 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-[color:var(--text)]">Recent flights</h3><span className="text-[10px] uppercase tracking-wider text-[color:var(--text-muted)]">History</span></div>{state.recentRounds.length === 0 ? <p className="text-xs text-[color:var(--text-muted)]">Completed rounds will appear here.</p> : <div className="space-y-2">{state.recentRounds.slice(0, 6).map((item) => <details key={item.id} className="rounded-xl bg-[rgb(var(--surface-rgb)/0.5)] px-3 py-2"><summary className="flex cursor-pointer list-none items-center gap-3"><span className="font-mono text-[10px] text-[color:var(--text-muted)]">{item.id.slice(-6).toUpperCase()}</span><span className={clsx('min-w-0 flex-1 text-sm font-bold tabular-nums', item.crashPoint < 2 ? 'text-[color:var(--danger)]' : 'text-[color:var(--success)]')}>{item.crashPoint.toFixed(2)}A-</span><span className="font-mono text-[9px] text-[color:var(--text-muted)]">{item.seedHash.slice(0, 8)}</span></summary><div className="mt-2 space-y-1 border-t border-[color:var(--border)] pt-2"><p className="break-all font-mono text-[9px] text-[color:var(--text-muted)]">Commitment: {item.seedHash}</p><p className="break-all font-mono text-[9px] text-[color:var(--text-muted)]">Revealed seed: {item.serverSeed}</p></div></details>)}</div>}</Card>
+          <Card className="p-4 sm:p-5"><div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-[color:var(--text)]">Recent flights</h3><span className="text-[10px] uppercase tracking-wider text-[color:var(--text-muted)]">History</span></div>{state.recentRounds.length === 0 ? <p className="text-xs text-[color:var(--text-muted)]">Completed rounds will appear here.</p> : <div className="space-y-2">{state.recentRounds.slice(0, 6).map((item) => <details key={item.id} className="rounded-xl bg-[rgb(var(--surface-rgb)/0.5)] px-3 py-2"><summary className="flex cursor-pointer list-none items-center gap-3"><span className="font-mono text-[10px] text-[color:var(--text-muted)]">{item.id.slice(-6).toUpperCase()}</span><span className={clsx('min-w-0 flex-1 text-sm font-bold tabular-nums', item.crashPoint < 2 ? 'text-[color:var(--danger)]' : 'text-[color:var(--success)]')}>{item.crashPoint.toFixed(2)}x</span><span className="font-mono text-[9px] text-[color:var(--text-muted)]">{item.seedHash.slice(0, 8)}</span></summary><div className="mt-2 space-y-1 border-t border-[color:var(--border)] pt-2"><p className="break-all font-mono text-[9px] text-[color:var(--text-muted)]">Commitment: {item.seedHash}</p><p className="break-all font-mono text-[9px] text-[color:var(--text-muted)]">Revealed seed: {item.serverSeed}</p></div></details>)}</div>}</Card>
         </aside>
       </div>
-      <p className="text-center text-[10px] font-medium uppercase tracking-[0.18em] text-[color:var(--text-muted)]">Virtual credits only A� Play for entertainment</p>
+      <p className="text-center text-[10px] font-medium uppercase tracking-[0.18em] text-[color:var(--text-muted)]">Virtual credits only - Play for entertainment</p>
     </div>
   );
 }
