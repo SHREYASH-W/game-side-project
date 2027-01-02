@@ -8,6 +8,7 @@ import {
   probabilityToReach,
   secondsUntilCrash,
 } from '../src/lib/games/crash';
+import { crashConfigSchema } from '../src/lib/games/config';
 
 describe('Flightline crash engine', () => {
   it('creates a stable commitment and crash point for a round', () => {
@@ -35,6 +36,13 @@ describe('Flightline crash engine', () => {
   it('returns whole-credit cashouts by flooring the payout', () => {
     expect(crashCashoutPayout(100, 1.99)).toBe(199);
     expect(crashCashoutPayout(11, 1.5)).toBe(16);
+  });
+
+  it('caps payout exposure high enough for a maximum bet at max multiplier', () => {
+    // Exposure check is stake x maxMultiplier; the cap must cover a full
+    // maxBet (1000) at the default 1000x max multiplier, plus headroom.
+    const config = crashConfigSchema.parse({});
+    expect(config.maxPayoutExposure).toBeGreaterThanOrEqual(1000 * config.maxMultiplier);
   });
 
   it('rejects an invalid cashout target or edge', () => {

@@ -134,7 +134,9 @@ export const crashConfigSchema = z.object({
   bettingSeconds: z.number().int().min(3).max(20).default(8),
   roundSeconds: z.number().int().min(15).max(120).default(60),
   growthRate: z.number().min(0.05).max(0.5).default(0.12),
-  maxPayoutExposure: z.number().int().positive().default(100000),
+  // Exposure check multiplies stake by maxMultiplier, so this must cover
+  // maxBet (1000) x maxMultiplier (1000) per bet plus concurrent bets.
+  maxPayoutExposure: z.number().int().positive().default(10000000),
 });
 export type CrashConfig = z.infer<typeof crashConfigSchema>;
 

@@ -149,7 +149,7 @@ const GAME_CONFIGS = [
     minBet: 1,
     maxBet: 1000,
     payoutMultiplier: 1,
-    customConfig: { houseEdge: 0.02, maxMultiplier: 1000, bettingSeconds: 8, roundSeconds: 60, growthRate: 0.12, maxPayoutExposure: 100000 },
+    customConfig: { houseEdge: 0.02, maxMultiplier: 1000, bettingSeconds: 8, roundSeconds: 60, growthRate: 0.12, maxPayoutExposure: 10000000 },
   },
 ];
 
