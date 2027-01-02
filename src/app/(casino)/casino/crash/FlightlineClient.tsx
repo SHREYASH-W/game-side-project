@@ -60,6 +60,11 @@ interface CrashState {
 
 function gold(amount: number) { return Math.max(0, Math.floor(amount)).toLocaleString('en-US'); }
 function multiplierLabel(amount: number) { return `${Math.max(1, amount).toFixed(2)}x`; }
+function signedGold(amount: number) {
+  if (amount > 0) return `+${gold(amount)}`;
+  if (amount < 0) return `-${gold(-amount)}`;
+  return '0';
+}
 
 export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBalance: number; minBet: number; maxBet: number }) {
   const { balance, setBalance, refetch } = useBalance(initialBalance);
@@ -195,12 +200,35 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
     } finally { setBusy(null); }
   };
 
+  // Spacebar cashes out instantly while a bet is live in flight.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return;
+      const target = event.target as HTMLElement | null;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (!round || ownBet?.status !== 'ACTIVE' || round.status !== 'RUNNING' || busy) return;
+      event.preventDefault();
+      void cashOut();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   if (!state) return <div className="rounded-3xl border border-[color:var(--border)] bg-[color:var(--surface)] p-8 text-sm text-[color:var(--text-muted)]">Connecting to Flightline...</div>;
   if (!state.enabled || !round) return <Card className="p-8 text-center"><p className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--accent)]">Flightline - Crash</p><h1 className="mt-3 text-3xl font-bold text-[color:var(--text)]">The runway is closed</h1><p className="mt-2 text-sm text-[color:var(--text-muted)]">Flightline is temporarily unavailable. No wagers are being accepted.</p></Card>;
 
   const potentialCashout = ownBet?.status === 'ACTIVE' && isRunning
     ? Math.floor(ownBet.amount * displayMultiplier)
     : 0;
+  const liveProfit = potentialCashout - (ownBet?.amount ?? 0);
+  const settledResult = ownBet && ownBet.status !== 'ACTIVE'
+    ? {
+        won: ownBet.status === 'CASHED_OUT',
+        profit: ownBet.payout - ownBet.amount,
+        payout: ownBet.payout,
+        stake: ownBet.amount,
+      }
+    : null;
 
   return (
     <div className="space-y-6">
@@ -226,11 +254,30 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
                 status={round.status}
                 crashPoint={round.status === 'CRASHED' ? round.crashPoint : null}
               />
-              <div className="absolute inset-0 flex items-end justify-center pb-10 sm:pb-14 pointer-events-none">
+              <div className={clsx('pointer-events-none absolute inset-0 flex flex-col items-center justify-end gap-2', ownBet?.status === 'ACTIVE' ? 'pb-28 sm:pb-24' : 'pb-10 sm:pb-14')}>
                 <span className={clsx('rounded-full border border-white/10 bg-black/50 px-6 py-2 font-mono text-5xl font-black tracking-tight backdrop-blur-sm sm:text-6xl', round.status === 'CRASHED' ? 'text-[color:var(--danger)]' : 'text-[color:var(--accent)]')}>
                   {round.status === 'CRASHED' ? `${round.crashPoint?.toFixed(2)}x` : `${displayMultiplier.toFixed(2)}x`}
                 </span>
+                {ownBet?.status === 'ACTIVE' && isRunning && (
+                  <span className={clsx('rounded-full border px-3 py-1 text-xs font-bold tabular-nums backdrop-blur-sm', liveProfit >= 0 ? 'border-[rgb(var(--success-rgb)/0.45)] bg-black/55 text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.45)] bg-black/55 text-[color:var(--danger)]')}>
+                    {signedGold(liveProfit)} gold profit if you cash out now
+                  </span>
+                )}
+                {settledResult && (
+                  <span className={clsx('rounded-full border px-5 py-2 text-center backdrop-blur-sm', settledResult.won ? 'border-[rgb(var(--success-rgb)/0.5)] bg-black/60 text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.5)] bg-black/60 text-[color:var(--danger)]')}>
+                    <span className="block text-lg font-extrabold sm:text-xl">{settledResult.won ? `You won ${signedGold(settledResult.profit)} gold` : `You lost -${gold(settledResult.stake)} gold`}</span>
+                    <span className="block text-[11px] font-medium text-white/75">{settledResult.won ? `Received ${gold(settledResult.payout)} gold back from your ${gold(settledResult.stake)} gold stake` : `Your ${gold(settledResult.stake)} gold stake was lost in the crash`}</span>
+                  </span>
+                )}
               </div>
+              {ownBet?.status === 'ACTIVE' && (
+                <div className="absolute inset-x-4 bottom-4 flex flex-col items-stretch gap-1 sm:inset-x-auto sm:right-4 sm:items-end">
+                  <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className={clsx('px-6 py-3 text-base shadow-[0_10px_30px_rgb(0_0_0/0.45)]', isRunning && 'animate-pulse')}>
+                    {isRunning ? `Cash out - ${gold(potentialCashout)} gold` : 'Cash out - waiting for takeoff'}
+                  </Button>
+                  <p className="hidden text-center text-[10px] font-medium text-white/60 sm:block">or press Space to cash out</p>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--border)] px-4 py-3 sm:px-5"><p className="flex min-w-0 items-center gap-2 text-[10px] text-[color:var(--text-muted)]"><ShieldCheck size={14} className="shrink-0 text-[color:var(--accent)]"/><span className="truncate">SHA-256 commit - <span className="font-mono">{round.seedHash.slice(0, 18)}...</span></span></p><p className="text-[10px] text-[color:var(--text-muted)]">{(round.houseEdge * 100).toFixed(0)}% disclosed edge</p></div>
           </Card>
@@ -243,11 +290,14 @@ export function FlightlineClient({ initialBalance, minBet, maxBet }: { initialBa
             <label className="block"><span className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[color:var(--text-muted)]">Auto cashout <span className="font-normal normal-case tracking-normal">- optional</span></span><input type="number" min="1.01" max={round.maxMultiplier} step="0.01" value={autoCashout} disabled={!active || Boolean(ownBet)} onChange={(event) => setAutoCashout(event.target.value)} placeholder="Manual cashout" className="h-12 w-full rounded-xl border border-[color:var(--border)] bg-[color:var(--bg-secondary)] px-3 text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--text-muted)] focus:border-[color:var(--accent)]"/></label>
             {!ownBet ? <Button onClick={placeBet} loading={busy === 'bet'} disabled={!active || Boolean(busy)} className="w-full">{active ? 'Lock in bet' : isRunning ? 'Flight in progress' : round.status === 'CRASHED' ? 'Next round loading' : 'Betting paused'}</Button> : ownBet.status === 'ACTIVE' ? (
               <div className="space-y-3">
-                <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className="w-full text-lg">{isRunning ? `Cash out now - ${gold(potentialCashout)} gold` : 'Bet locked'}</Button>
+                <Button onClick={cashOut} loading={busy === 'cashout'} disabled={!isRunning || Boolean(busy)} variant="success" className="w-full text-lg">{isRunning ? `Cash out now - ${gold(potentialCashout)} gold` : 'Cash out - waiting for takeoff'}</Button>
                 <p className="text-[10px] leading-relaxed text-center text-[color:var(--text-muted)]">Cashing out locks in the current multiplier. Wait too long and the aircraft crashes.</p>
               </div>
-            ) : <div className={clsx('rounded-xl border px-4 py-3 text-center text-sm font-bold', ownBet.status === 'CASHED_OUT' ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.35)] bg-[rgb(var(--danger-rgb)/0.08)] text-[color:var(--danger)]')}>{ownBet.status === 'CASHED_OUT' ? `Cashed at ${multiplierLabel(ownBet.cashoutMultiplier ?? 1)}` : 'This flight has crashed'}</div>}
-            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(potentialCashout)} gold` : 'Stake x cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">Display multiplier is an estimate for animation only. The server checks its own clock and crash point before every payout.</p></div>
+            ) : <div className={clsx('rounded-xl border px-4 py-3 text-center', ownBet.status === 'CASHED_OUT' ? 'border-[rgb(var(--success-rgb)/0.35)] bg-[rgb(var(--success-rgb)/0.08)] text-[color:var(--success)]' : 'border-[rgb(var(--danger-rgb)/0.35)] bg-[rgb(var(--danger-rgb)/0.08)] text-[color:var(--danger)]')}>
+              <p className="text-base font-extrabold">{ownBet.status === 'CASHED_OUT' ? `Won ${signedGold(ownBet.payout - ownBet.amount)} gold profit` : `Lost -${gold(ownBet.amount)} gold`}</p>
+              <p className="mt-1 text-xs font-medium opacity-90">{ownBet.status === 'CASHED_OUT' ? `Cashed at ${multiplierLabel(ownBet.cashoutMultiplier ?? 1)} - received ${gold(ownBet.payout)} gold (stake ${gold(ownBet.amount)})` : `Crashed at ${multiplierLabel(round.crashPoint ?? 1)} - your ${gold(ownBet.amount)} gold stake was lost`}</p>
+            </div>}
+            <div className="rounded-xl border border-[color:var(--border)] bg-[rgb(var(--bg-rgb)/0.34)] px-3.5 py-3"><p className="flex justify-between text-xs"><span className="text-[color:var(--text-muted)]">Potential return</span><span className="font-semibold tabular-nums text-[color:var(--text)]">{ownBet?.status === 'ACTIVE' && isRunning ? `${gold(potentialCashout)} gold (${signedGold(liveProfit)})` : ownBet?.status === 'CASHED_OUT' ? `${gold(ownBet.payout)} gold (${signedGold(ownBet.payout - ownBet.amount)})` : ownBet?.status === 'LOST' ? `0 gold (-${gold(ownBet.amount)})` : 'Stake x cashout'}</span></p><p className="mt-2 text-[10px] leading-relaxed text-[color:var(--text-muted)]">Display multiplier is an estimate for animation only. The server checks its own clock and crash point before every payout.</p></div>
             <p className="text-center text-[10px] leading-relaxed text-[color:var(--text-muted)]">Commitment is published before betting closes. The server seed is revealed after the crash for independent verification.</p>
           </Card>
 
